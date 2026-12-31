@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Myanmar", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-studio-accent: #f59e0b;
+  --color-studio-accent-hover: #fbbf24;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f6f6f7;
+  --surface: #ffffff;
+  --surface-elevated: #f0f1f3;
+  --border-hairline: #e4e5e9;
+  --text-primary: #14151a;
+  --text-secondary: #565a66;
+  --text-muted: #767b89;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0e0f12;
+  --surface: #15171c;
+  --surface-elevated: #1c1f26;
+  --border-hairline: #262a33;
+  --text-primary: #f2f3f5;
+  --text-secondary: #a1a6b3;
+  --text-muted: #737988;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth Myanmar line rhythm */
+[lang="my"] {
+  line-height: 1.58;
+}
+
+/* Subtle studio scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 134, 148, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 134, 148, 0.42);
+}
+
+/* Safe area helper for mobile bottom bar */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toastIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-in {
+    animation: none;
+  }
+}

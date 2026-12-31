@@ -1,0 +1,6 @@
+{
+  "name": "PostDeck",
+  "description": "Tablet-friendly creator studio for organizing AI video scripts, prompts, images, and videos as Simulation Posts with a Display over App floating Overlay Shelf and GitHub Actions Android APK build.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
