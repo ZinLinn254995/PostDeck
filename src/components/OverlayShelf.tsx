@@ -4,9 +4,9 @@ import {
   ClipboardPaste,
   Copy,
   Download,
-  ExternalLink,
   GripVertical,
   Image as ImageIcon,
+  Maximize2,
   Plus,
   Share2,
   Upload,
@@ -22,11 +22,7 @@ import {
   SimulationPost,
 } from '../types';
 import { Translations } from '../i18n';
-import {
-  isRunningInAndroidApk,
-  openNativeOverlay,
-  readClipboardText,
-} from '../androidBridge';
+import { isRunningInAndroidApk, readClipboardText } from '../androidBridge';
 import { MediaThumb } from './MediaThumb';
 
 interface OverlayShelfProps {
@@ -43,6 +39,7 @@ interface OverlayShelfProps {
   onCreateQuickPost: (title: string) => void;
   onCaptureText: (slot: CaptureSlot, text: string) => void;
   onAddFiles: (files: FileList | File[]) => void;
+  onExpandFullscreen: () => void;
   onCopy: (text: string, label: string) => void;
   onCopyImage: (item: MediaItem) => void;
   onShareMedia: (item: MediaItem, platform?: PlatformId) => void;
@@ -64,6 +61,10 @@ const CAPTURE_SLOTS: CaptureSlot[] = [
 const BUBBLE_SIZE = 56;
 const EDGE_MARGIN = 12;
 
+/**
+ * Web preview counterpart of the single native Android Bubble (OverlayShelfService).
+ * Inside the Android APK this returns null so there is NEVER a duplicate second bubble.
+ */
 export function OverlayShelf({
   mode,
   purpose,
@@ -78,6 +79,7 @@ export function OverlayShelf({
   onCreateQuickPost,
   onCaptureText,
   onAddFiles,
+  onExpandFullscreen,
   onCopy,
   onCopyImage,
   onShareMedia,
@@ -89,12 +91,14 @@ export function OverlayShelf({
   const [quickTitle, setQuickTitle] = useState('');
   const [isDroppingFiles, setIsDroppingFiles] = useState(false);
 
-  /* Messenger Chat Head bubble drag state */
   const [bubblePos, setBubblePos] = useState<{ x: number; y: number }>(() => {
     const w = typeof window !== 'undefined' ? window.innerWidth : 400;
     const h = typeof window !== 'undefined' ? window.innerHeight : 760;
     return {
-      x: settings.overlaySide === 'left' ? EDGE_MARGIN : Math.max(EDGE_MARGIN, w - BUBBLE_SIZE - EDGE_MARGIN),
+      x:
+        settings.overlaySide === 'left'
+          ? EDGE_MARGIN
+          : Math.max(EDGE_MARGIN, w - BUBBLE_SIZE - EDGE_MARGIN),
       y: Math.round((h * settings.overlayEdgeY) / 100),
     };
   });
@@ -110,7 +114,6 @@ export function OverlayShelf({
   } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  /* Keep bubble inside viewport on tablet rotation / window resize */
   useEffect(() => {
     const onResize = () => {
       const w = window.innerWidth;
@@ -127,9 +130,9 @@ export function OverlayShelf({
     return () => window.removeEventListener('resize', onResize);
   }, [settings.overlaySide]);
 
+  // Inside the Android APK, the single native system Bubble handles everything!
+  if (isRunningInAndroidApk()) return null;
   if (mode === 'hidden') return null;
-
-  const inApk = isRunningInAndroidApk();
 
   const handleBubblePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -161,9 +164,7 @@ export function OverlayShelf({
 
       const cx = nextX + BUBBLE_SIZE / 2;
       const cy = nextY + BUBBLE_SIZE / 2;
-      const targetX = w / 2;
-      const targetY = h - 76;
-      setOverCloseZone(Math.hypot(cx - targetX, cy - targetY) < 76);
+      setOverCloseZone(Math.hypot(cx - w / 2, cy - (h - 76)) < 76);
     }
   };
 
@@ -185,7 +186,7 @@ export function OverlayShelf({
 
       if (hitClose) {
         onChangeMode('hidden');
-        onNotify('Bubble closed — reopen from Settings or top button');
+        onNotify('Bubble closed — reopen from header or Settings');
         return;
       }
 
@@ -205,7 +206,6 @@ export function OverlayShelf({
     }
   };
 
-  /* 1. FACEBOOK MESSENGER CHAT HEAD CIRCLE BUBBLE + BOTTOM CLOSE DROP TARGET */
   if (mode === 'bubble') {
     return (
       <>
@@ -229,7 +229,7 @@ export function OverlayShelf({
           onPointerMove={handleBubblePointerMove}
           onPointerUp={handleBubblePointerUp}
           onPointerCancel={handleBubblePointerUp}
-          aria-label="Open Floating Overlay"
+          aria-label="Open PostDeck Bubble"
           style={{
             left: `${bubblePos.x}px`,
             top: `${bubblePos.y}px`,
@@ -292,12 +292,11 @@ export function OverlayShelf({
       )
     : [];
 
-  /* 2. SPACIOUS CENTERED NEAR-FULLSCREEN DIALOG OVERLAY */
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Overlay Shelf Dialog"
+      aria-label="PostDeck Bubble Dialog"
       onClick={() => onChangeMode('bubble')}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-3 sm:p-5 backdrop-blur-sm"
     >
@@ -325,7 +324,7 @@ export function OverlayShelf({
           }}
         />
 
-        {/* Dialog Header */}
+        {/* Header: Active Post Switcher + Minimize to Bubble */}
         <div className="flex items-center justify-between gap-3 border-b border-[#252933] px-4 sm:px-6 py-3.5 shrink-0">
           <button
             type="button"
@@ -338,8 +337,10 @@ export function OverlayShelf({
               P
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-zinc-400">
-                {t.activePostLabel}
+              <div className="text-[11px] font-medium text-amber-400">
+                {mode === 'switcher'
+                  ? 'Tap a post or create new'
+                  : `${t.activePostLabel} · ${posts.length}`}
               </div>
               <div className="text-sm sm:text-base font-semibold text-white truncate">
                 {activePost ? activePost.title : t.emptyPostsTitle}
@@ -347,30 +348,21 @@ export function OverlayShelf({
             </div>
             <span className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-[#323643] bg-[#1c1f27] px-2.5 py-1 text-xs font-medium text-amber-400 shrink-0">
               <ArrowLeftRight className="h-3 w-3" />
-              <span>{t.switchPost}</span>
+              <span>{mode === 'switcher' ? 'Done' : t.switchPost}</span>
             </span>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onChangeMode('bubble')}
-              className="rounded-lg border border-[#323643] bg-[#1c1f27] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-[#252934] whitespace-nowrap cursor-pointer"
-            >
-              Bubble
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeMode('hidden')}
-              aria-label="Close"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#323643] bg-[#1c1f27] text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onChangeMode('bubble')}
+            aria-label="Minimize to bubble"
+            className="rounded-lg border border-[#323643] bg-[#1c1f27] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-[#252934] whitespace-nowrap cursor-pointer"
+          >
+            —
+          </button>
         </div>
 
-        {/* Switcher View */}
+        {/* Switcher View (Create New Post + Switch Existing Posts) */}
         {mode === 'switcher' ? (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-3">
             <form
@@ -435,7 +427,6 @@ export function OverlayShelf({
           </div>
         ) : (
           <>
-            {/* Spacious SAVE <-> POST toggle */}
             <div className="px-4 sm:px-6 pt-3.5 pb-2 shrink-0">
               <div className="grid grid-cols-2 rounded-xl border border-[#2a2e39] bg-[#0f1115] p-1">
                 <button
@@ -463,7 +454,6 @@ export function OverlayShelf({
               </div>
             </div>
 
-            {/* Body */}
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-3 flex flex-col gap-4">
               {isDroppingFiles && (
                 <div className="rounded-xl border border-dashed border-amber-400 bg-amber-500/15 px-4 py-6 text-center text-sm font-medium text-amber-300">
@@ -476,7 +466,6 @@ export function OverlayShelf({
                   {t.emptyPostsDesc}
                 </div>
               ) : purpose === 'save' ? (
-                /* SAVE MODE */
                 <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4">
                   <div className="flex flex-col gap-3">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -524,7 +513,6 @@ export function OverlayShelf({
                     </div>
                   </div>
 
-                  {/* Attach media dropzone */}
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
@@ -540,7 +528,6 @@ export function OverlayShelf({
                   </button>
                 </div>
               ) : (
-                /* POST MODE: Wide spacious tiles for rapid manual Copy / Drag / Share */
                 <div className="grid grid-cols-1 md:grid-cols-[1.15fr_1fr] gap-5">
                   <div className="flex flex-col gap-2.5">
                     <div className="text-xs text-zinc-400">{t.dragHint}</div>
@@ -577,7 +564,6 @@ export function OverlayShelf({
                     )}
                   </div>
 
-                  {/* Media Grid */}
                   <div className="flex flex-col gap-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-zinc-200">
@@ -644,7 +630,7 @@ export function OverlayShelf({
                                 <button
                                   type="button"
                                   onClick={() => onPinOrDownload(m)}
-                                  title={inApk ? t.pinTopLabel : t.downloadLabel}
+                                  title={t.downloadLabel}
                                   className="rounded-md border border-[#343947] p-1.5 text-zinc-200 hover:bg-white/10 cursor-pointer"
                                 >
                                   <Download className="h-3 w-3" />
@@ -659,27 +645,28 @@ export function OverlayShelf({
                 </div>
               )}
             </div>
-
-            {/* Footer */}
-            {inApk && (
-              <div className="border-t border-[#252933] bg-[#111318] px-4 sm:px-6 py-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ok = openNativeOverlay();
-                    if (!ok) {
-                      onNotify('Enable Display over other apps permission');
-                    }
-                  }}
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>{t.launchNativeOverlay}</span>
-                </button>
-              </div>
-            )}
           </>
         )}
+
+        {/* Unified Bottom Footer: Expand to Fullscreen Studio */}
+        <div className="flex items-center gap-2 border-t border-[#252933] bg-[#111318] px-4 sm:px-6 py-3 shrink-0">
+          <button
+            type="button"
+            onClick={onExpandFullscreen}
+            className="flex flex-1 h-10 items-center justify-center gap-2 rounded-xl bg-amber-500 text-xs sm:text-sm font-semibold text-black hover:bg-amber-400 cursor-pointer"
+          >
+            <Maximize2 className="h-4 w-4" />
+            <span>Expand Fullscreen Studio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeMode('hidden')}
+            aria-label="Close Bubble"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#323643] bg-[#1c1f27] text-zinc-300 hover:bg-white/10 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

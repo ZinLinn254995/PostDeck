@@ -13,10 +13,10 @@ import { AppSettings, SimulationPost } from '../types';
 import { Translations, formatBytes } from '../i18n';
 import {
   closeNativeOverlay,
+  collapseToNativeBubble,
   isNativeOverlayGranted,
   isRunningInAndroidApk,
   openAppPermissionSettings,
-  openNativeOverlay,
   requestOverlayPermission,
 } from '../androidBridge';
 
@@ -150,11 +150,9 @@ export function SettingsView({
               type="button"
               onClick={() => {
                 if (inApk) {
-                  const ok = openNativeOverlay();
+                  const ok = collapseToNativeBubble(false);
                   if (!ok) {
                     onNotify('Please allow Display over other apps first');
-                  } else {
-                    onNotify('Floating bubble started');
                   }
                 } else {
                   onOpenWebBubble();

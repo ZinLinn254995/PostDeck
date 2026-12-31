@@ -39,11 +39,14 @@ import {
 } from './db';
 import { createEmptyPost } from './seedData';
 import {
+  collapseToNativeBubble,
   copyMediaImageToClipboard,
   copyPlainText,
+  isRunningInAndroidApk,
+  NativePostPayload,
   pinTopOrDownloadMedia,
   shareOrDownloadMedia,
-  syncActivePostToNative,
+  syncAllPostsToNative,
 } from './androidBridge';
 import { MediaThumb } from './components/MediaThumb';
 import { SimulationPostCard } from './components/SimulationPostCard';
@@ -124,10 +127,27 @@ export default function App() {
     [posts, selectedPostId]
   );
 
-  /* Keep native Android Overlay Service synced with the active Simulation Post */
+  /* Keep single native Android PostStore synced with all Simulation Posts */
   useEffect(() => {
-    syncActivePostToNative(activePost);
-  }, [activePost]);
+    if (!loading) {
+      syncAllPostsToNative(posts, activePost?.id || '');
+    }
+  }, [posts, activePost?.id, loading]);
+
+  const handleOpenBubble = useCallback(
+    (purpose?: OverlayPurpose) => {
+      if (purpose) setOverlayPurpose(purpose);
+      if (isRunningInAndroidApk()) {
+        const ok = collapseToNativeBubble(true);
+        if (!ok) {
+          notify('Please allow Display over other apps first');
+        }
+        return;
+      }
+      setOverlayMode((m) => (m === 'dialog' || m === 'switcher' ? 'bubble' : 'dialog'));
+    },
+    [notify]
+  );
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -299,11 +319,133 @@ export default function App() {
     [activePost, notify, t.slotLabels, updatePost]
   );
 
-  /* Register Android native bridge callbacks (from Overlay Service / Share Intent) */
+  /* Two-way native callbacks: anything done inside the single Android Bubble updates IndexedDB */
   useEffect(() => {
-    window.__postdeckReceiveCapturedText = (slot, text) => {
-      handleCaptureText(slot, text);
+    const mergeNativeCapture = (postId: string, slot: CaptureSlot, text: string) => {
+      setPosts((prev) => {
+        const exists = prev.some((p) => p.id === postId);
+        if (!exists) return prev;
+        return prev
+          .map((p) => {
+            if (p.id !== postId) return p;
+            let updated: SimulationPost = { ...p, updatedAt: Date.now() };
+            if (slot === 'imagePrompt' || slot === 'videoPrompt') {
+              const newPrompt = {
+                id: `pr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                kind: (slot === 'imagePrompt' ? 'image' : 'video') as 'image' | 'video',
+                tool: 'AI Tool',
+                sceneLabel: `Scene ${p.prompts.length + 1}`,
+                text,
+                createdAt: Date.now(),
+              };
+              updated.prompts = [newPrompt, ...p.prompts];
+            } else if (slot === 'title' || slot === 'hook' || slot === 'hashtags') {
+              updated = { ...updated, [slot]: text };
+            } else {
+              const prevVal = p[slot];
+              updated = { ...updated, [slot]: prevVal ? `${prevVal}\n${text}` : text };
+            }
+            void savePost(updated);
+            return updated;
+          })
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+      });
     };
+
+    window.__postdeckNativeCapture = mergeNativeCapture;
+
+    window.__postdeckNativeCreatePost = (postJson) => {
+      try {
+        const np = JSON.parse(postJson) as NativePostPayload;
+        const fresh = createEmptyPost(np.title || 'Quick Post');
+        fresh.id = np.id;
+        fresh.updatedAt = np.updatedAt || Date.now();
+        setPosts((prev) => {
+          if (prev.some((p) => p.id === fresh.id)) return prev;
+          void savePost(fresh);
+          return [fresh, ...prev];
+        });
+        setSelectedPostId(fresh.id);
+      } catch {
+        // Ignore malformed payloads
+      }
+    };
+
+    window.__postdeckNativeSelectPost = (postId) => {
+      setSelectedPostId(postId);
+    };
+
+    window.__postdeckNativeHydrate = (payloadJson) => {
+      try {
+        const parsed = JSON.parse(payloadJson) as {
+          activePostId?: string;
+          posts?: NativePostPayload[];
+        };
+        if (!Array.isArray(parsed.posts) || parsed.posts.length === 0) return;
+        setPosts((prev) => {
+          const map = new Map(prev.map((p) => [p.id, p]));
+          let changed = false;
+          for (const np of parsed.posts || []) {
+            const existing = map.get(np.id);
+            if (!existing) {
+              const fresh = createEmptyPost(np.title || 'Quick Post');
+              fresh.id = np.id;
+              fresh.hook = np.hook || '';
+              fresh.caption = np.caption || '';
+              fresh.hashtags = np.hashtags || '';
+              fresh.firstComment = np.firstComment || '';
+              fresh.script = np.script || '';
+              fresh.updatedAt = np.updatedAt || Date.now();
+              if (np.imagePrompt) {
+                fresh.prompts.push({
+                  id: `pr_img_${np.id}`,
+                  kind: 'image',
+                  tool: 'AI Tool',
+                  sceneLabel: 'Scene 1',
+                  text: np.imagePrompt,
+                  createdAt: Date.now(),
+                });
+              }
+              if (np.videoPrompt) {
+                fresh.prompts.push({
+                  id: `pr_vid_${np.id}`,
+                  kind: 'video',
+                  tool: 'AI Tool',
+                  sceneLabel: 'Scene 1',
+                  text: np.videoPrompt,
+                  createdAt: Date.now(),
+                });
+              }
+              map.set(fresh.id, fresh);
+              void savePost(fresh);
+              changed = true;
+            } else if ((np.updatedAt || 0) > existing.updatedAt) {
+              const updated: SimulationPost = {
+                ...existing,
+                title: np.title || existing.title,
+                hook: np.hook ?? existing.hook,
+                caption: np.caption ?? existing.caption,
+                hashtags: np.hashtags ?? existing.hashtags,
+                firstComment: np.firstComment ?? existing.firstComment,
+                script: np.script ?? existing.script,
+                updatedAt: np.updatedAt || Date.now(),
+              };
+              map.set(updated.id, updated);
+              void savePost(updated);
+              changed = true;
+            }
+          }
+          if (!changed) return prev;
+          return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+        });
+        if (parsed.activePostId) {
+          setSelectedPostId(parsed.activePostId);
+        }
+      } catch {
+        // Ignore malformed hydration payloads
+      }
+    };
+
     window.__postdeckReceiveSharedFile = (fileName, mimeType, base64) => {
       try {
         const binary = atob(base64);
@@ -320,11 +462,15 @@ export default function App() {
         notify('Could not import shared file');
       }
     };
+
     return () => {
-      delete window.__postdeckReceiveCapturedText;
+      delete window.__postdeckNativeCapture;
+      delete window.__postdeckNativeCreatePost;
+      delete window.__postdeckNativeSelectPost;
+      delete window.__postdeckNativeHydrate;
       delete window.__postdeckReceiveSharedFile;
     };
-  }, [activePost?.id, handleAddFiles, handleCaptureText, notify]);
+  }, [activePost?.id, handleAddFiles, notify]);
 
   const handleCopy = useCallback(
     async (text: string, label: string) => {
@@ -507,13 +653,11 @@ export default function App() {
         <div className="flex flex-col gap-2">
           <button
             type="button"
-            onClick={() =>
-              setOverlayMode((m) => (m === 'dialog' || m === 'switcher' ? 'bubble' : 'dialog'))
-            }
+            onClick={() => handleOpenBubble()}
             className="flex items-center justify-center lg:justify-start gap-2 rounded-lg bg-amber-500 px-2.5 lg:px-3.5 py-2.5 text-xs font-semibold text-black hover:bg-amber-400 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Layers className="h-4 w-4 shrink-0" />
-            <span className="hidden lg:inline">{t.overlayOpen}</span>
+            <span className="hidden lg:inline">Bubble Mode</span>
           </button>
         </div>
       </aside>
@@ -538,13 +682,11 @@ export default function App() {
           )}
           <button
             type="button"
-            onClick={() =>
-              setOverlayMode((m) => (m === 'dialog' || m === 'switcher' ? 'bubble' : 'dialog'))
-            }
+            onClick={() => handleOpenBubble()}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-black whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Layers className="h-3.5 w-3.5" />
-            <span>Overlay</span>
+            <span>Bubble</span>
           </button>
         </header>
 
@@ -756,14 +898,11 @@ export default function App() {
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            setOverlayPurpose('post');
-                            setOverlayMode('dialog');
-                          }}
+                          onClick={() => handleOpenBubble('post')}
                           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 text-xs font-medium text-amber-400 hover:bg-amber-500/20 whitespace-nowrap cursor-pointer"
                         >
                           <Layers className="h-3.5 w-3.5" />
-                          <span>POST Shelf</span>
+                          <span>Bubble</span>
                         </button>
                         <button
                           type="button"
@@ -959,6 +1098,7 @@ export default function App() {
             notify('Create a post first');
           }
         }}
+        onExpandFullscreen={() => setOverlayMode('hidden')}
         onCopy={handleCopy}
         onCopyImage={handleCopyImage}
         onShareMedia={handleShareMedia}

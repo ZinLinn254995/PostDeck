@@ -1,13 +1,28 @@
 import { CaptureSlot, MediaItem, PlatformId, SimulationPost } from './types';
 import { getMediaBlob } from './db';
 
+export interface NativePostPayload {
+  id: string;
+  title: string;
+  hook: string;
+  caption: string;
+  hashtags: string;
+  firstComment: string;
+  script: string;
+  imagePrompt: string;
+  videoPrompt: string;
+  status: string;
+  mediaCount: number;
+  updatedAt: number;
+}
+
 interface NativeAndroidBridge {
   isOverlayGranted?: () => boolean;
   requestOverlayPermission?: () => void;
   openAppSettings?: () => void;
-  openOverlay?: () => void;
+  collapseToBubble?: (openDialog: boolean) => void;
   closeOverlay?: () => void;
-  syncActivePost?: (jsonPayload: string) => void;
+  syncAllPosts?: (postsJsonArray: string, activePostId: string) => void;
   copyText?: (text: string) => void;
   shareMediaBase64?: (
     base64: string,
@@ -21,7 +36,10 @@ interface NativeAndroidBridge {
 declare global {
   interface Window {
     AndroidBridge?: NativeAndroidBridge;
-    __postdeckReceiveCapturedText?: (slot: CaptureSlot, text: string) => void;
+    __postdeckNativeHydrate?: (payloadJson: string) => void;
+    __postdeckNativeCapture?: (postId: string, slot: CaptureSlot, text: string) => void;
+    __postdeckNativeCreatePost?: (postJson: string) => void;
+    __postdeckNativeSelectPost?: (postId: string) => void;
     __postdeckReceiveSharedFile?: (
       fileName: string,
       mimeType: string,
@@ -54,13 +72,16 @@ export function openAppPermissionSettings(): boolean {
   return true;
 }
 
-export function openNativeOverlay(): boolean {
-  if (!window.AndroidBridge) return false;
+/**
+ * Folds the fullscreen Android Studio directly into the single system Floating Bubble.
+ */
+export function collapseToNativeBubble(openDialog = false): boolean {
+  if (!window.AndroidBridge?.collapseToBubble) return false;
   if (!isNativeOverlayGranted()) {
     window.AndroidBridge.requestOverlayPermission?.();
     return false;
   }
-  window.AndroidBridge.openOverlay?.();
+  window.AndroidBridge.collapseToBubble(openDialog);
   return true;
 }
 
@@ -70,10 +91,13 @@ export function closeNativeOverlay(): boolean {
   return true;
 }
 
-export function syncActivePostToNative(post: SimulationPost | null): void {
-  if (!window.AndroidBridge?.syncActivePost || !post) return;
+export function syncAllPostsToNative(
+  posts: SimulationPost[],
+  activePostId: string
+): void {
+  if (!window.AndroidBridge?.syncAllPosts) return;
   try {
-    const payload = {
+    const compact: NativePostPayload[] = posts.map((post) => ({
       id: post.id,
       title: post.title,
       hook: post.hook,
@@ -83,9 +107,11 @@ export function syncActivePostToNative(post: SimulationPost | null): void {
       script: post.script,
       imagePrompt: post.prompts.find((p) => p.kind === 'image')?.text ?? '',
       videoPrompt: post.prompts.find((p) => p.kind === 'video')?.text ?? '',
+      status: post.status,
       mediaCount: post.media.length,
-    };
-    window.AndroidBridge.syncActivePost(JSON.stringify(payload));
+      updatedAt: post.updatedAt,
+    }));
+    window.AndroidBridge.syncAllPosts(JSON.stringify(compact), activePostId);
   } catch {
     // Ignore serialization errors
   }
@@ -101,7 +127,6 @@ export async function copyPlainText(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Fallback textarea copy
     try {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -218,7 +243,6 @@ export async function shareOrDownloadMedia(
   const blob = await resolveMediaBlob(item);
   if (!blob) return 'failed';
 
-  // Inside Android APK -> native FileProvider ACTION_SEND intent
   if (window.AndroidBridge?.shareMediaBase64) {
     try {
       const b64 = await blobToBase64(blob);
@@ -234,7 +258,6 @@ export async function shareOrDownloadMedia(
     }
   }
 
-  // Mobile/modern browser Web Share API with file attachment
   const file = new File([blob], item.fileName, { type: item.mimeType || blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
@@ -245,7 +268,6 @@ export async function shareOrDownloadMedia(
     }
   }
 
-  // Desktop fallback download
   return triggerDownload(blob, item.fileName);
 }
 

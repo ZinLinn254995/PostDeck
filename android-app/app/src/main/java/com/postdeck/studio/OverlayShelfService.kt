@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -30,7 +31,18 @@ import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.hypot
 
+/**
+ * Single unified PostDeck Bubble (Facebook Messenger Chat Head style).
+ * - Works on top of any app AND even when the fullscreen Studio is closed.
+ * - Tap Bubble -> spacious centered Dialog to Create Post, Switch Posts, Save, or Reuse text.
+ * - Tap "Expand" -> opens the full-screen PostDeck Studio (Simulation Post + Media + Settings).
+ * - Drag Bubble freely to snap left/right edges, or drop into bottom-center X circle to close.
+ */
 class OverlayShelfService : Service() {
+
+    companion object {
+        const val EXTRA_OPEN_DIALOG = "extra_open_dialog"
+    }
 
     private lateinit var windowManager: WindowManager
     private var rootView: View? = null
@@ -38,6 +50,7 @@ class OverlayShelfService : Service() {
     private var closeTargetCircle: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var switcherOpen = false
     private var saveMode = true
     private var lastBubbleX = 0
     private var lastBubbleY = 0
@@ -48,8 +61,18 @@ class OverlayShelfService : Service() {
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        PostStore.ensureLoaded(this)
         startForegroundNotification()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        PostStore.ensureLoaded(this)
+        if (intent?.hasExtra(EXTRA_OPEN_DIALOG) == true) {
+            expanded = intent.getBooleanExtra(EXTRA_OPEN_DIALOG, false)
+            switcherOpen = false
+        }
         renderView()
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -73,14 +96,14 @@ class OverlayShelfService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "PostDeck Floating Bubble",
+                "PostDeck Bubble",
                 NotificationManager.IMPORTANCE_LOW
             )
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(channel)
             val notification = Notification.Builder(this, channelId)
                 .setContentTitle("PostDeck Bubble Active")
-                .setContentText("Tap bubble to open dialog, drag to bottom X to close")
+                .setContentText("Tap to manage posts, drag to bottom X to close")
                 .setSmallIcon(android.R.drawable.ic_menu_edit)
                 .build()
             startForeground(101, notification)
@@ -121,6 +144,7 @@ class OverlayShelfService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
             rootView = view
             windowManager.addView(view, params)
@@ -128,8 +152,8 @@ class OverlayShelfService : Service() {
             val (sw, sh) = screenSize()
             val sizePx = dp(58)
             if (!bubbleInitialized) {
-                lastBubbleX = sw - sizePx - dp(10)
-                lastBubbleY = (sh * 0.35f).toInt()
+                lastBubbleX = sw - sizePx - dp(12)
+                lastBubbleY = (sh * 0.36f).toInt()
                 bubbleInitialized = true
             }
             val view = buildChatHeadBubble(sizePx)
@@ -142,8 +166,8 @@ class OverlayShelfService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = lastBubbleX.coerceIn(dp(6), (sw - sizePx - dp(6)).coerceAtLeast(dp(6)))
-                y = lastBubbleY.coerceIn(dp(48), (sh - sizePx - dp(48)).coerceAtLeast(dp(48)))
+                x = lastBubbleX.coerceIn(dp(8), (sw - sizePx - dp(8)).coerceAtLeast(dp(8)))
+                y = lastBubbleY.coerceIn(dp(48), (sh - sizePx - dp(56)).coerceAtLeast(dp(48)))
             }
             bubbleParams = params
             rootView = view
@@ -200,7 +224,7 @@ class OverlayShelfService : Service() {
             }
         }
         circle.background = bg
-        val scale = if (active) 1.18f else 1.0f
+        val scale = if (active) 1.2f else 1.0f
         circle.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
     }
 
@@ -288,7 +312,6 @@ class OverlayShelfService : Service() {
                             stopSelf()
                             return@setOnTouchListener true
                         }
-                        // Snap smoothly to nearest left or right edge
                         val snapX = if (p.x + sizePx / 2 < sw / 2) dp(10) else sw - sizePx - dp(10)
                         val clampedY = p.y.coerceIn(dp(48), (sh - sizePx - dp(64)).coerceAtLeast(dp(48)))
                         lastBubbleY = clampedY
@@ -309,6 +332,7 @@ class OverlayShelfService : Service() {
                         anim.start()
                     } else {
                         expanded = true
+                        switcherOpen = false
                         renderView()
                     }
                     true
@@ -319,18 +343,17 @@ class OverlayShelfService : Service() {
         return bubble
     }
 
-    /**
-     * Spacious centered near-fullscreen Dialog overlay for rapid manual capture & retrieval.
-     */
     private fun buildCenteredDialogView(): View {
         val (sw, sh) = screenSize()
-        val dialogWidth = (sw * 0.92f).toInt().coerceAtMost(dp(720))
-        val dialogHeight = (sh * 0.84f).toInt().coerceAtMost(dp(860))
+        val dialogWidth = (sw * 0.92f).toInt().coerceAtMost(dp(740))
+        val dialogHeight = (sh * 0.85f).toInt().coerceAtMost(dp(860))
+        val activePost = PostStore.getActivePost()
 
         val backdrop = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#B3000000"))
+            setBackgroundColor(Color.parseColor("#B8000000"))
             setOnClickListener {
                 expanded = false
+                switcherOpen = false
                 renderView()
             }
         }
@@ -344,146 +367,248 @@ class OverlayShelfService : Service() {
                 cornerRadius = dp(22).toFloat()
             }
             layoutParams = FrameLayout.LayoutParams(dialogWidth, dialogHeight, Gravity.CENTER)
-            // Absorb taps inside the dialog so backdrop doesn't dismiss it
             setOnClickListener { }
         }
 
-        // Header
+        // Top Header: Active Post + Switch + Minimize to Bubble
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val titleWrap = LinearLayout(this).apply {
+        val postSwitchArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                switcherOpen = !switcherOpen
+                renderView()
+            }
         }
-        titleWrap.addView(TextView(this).apply {
-            text = "ACTIVE SIMULATION POST"
+        postSwitchArea.addView(TextView(this).apply {
+            text = if (switcherOpen) "TAP TO GO BACK" else "ACTIVE POST · TAP TO SWITCH (${PostStore.posts.size})"
             textSize = 10f
-            setTextColor(Color.parseColor("#9CA3AF"))
+            setTextColor(Color.parseColor("#F59E0B"))
         })
-        titleWrap.addView(TextView(this).apply {
-            text = OverlayState.activePost.title.ifBlank { "PostDeck" }
+        postSwitchArea.addView(TextView(this).apply {
+            text = activePost?.title ?: "No Post Yet"
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             maxLines = 1
         })
-        header.addView(titleWrap)
+        header.addView(postSwitchArea)
 
-        header.addView(makeHeaderButton("Bubble") {
-            expanded = false
+        header.addView(makeHeaderButton(if (switcherOpen) "Done" else "Switch") {
+            switcherOpen = !switcherOpen
             renderView()
         })
-        header.addView(makeHeaderButton("✕") {
-            stopSelf()
+        header.addView(makeHeaderButton("—") {
+            expanded = false
+            switcherOpen = false
+            renderView()
         })
         card.addView(header)
-
-        // SAVE <-> POST segmented switch
-        val modeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(14), 0, dp(12))
-        }
-        modeRow.addView(makeModeButton("SAVE (အမြန်မှတ်)", saveMode) {
-            saveMode = true
-            renderView()
-        })
-        modeRow.addView(makeModeButton("POST (ပြန်ယူသုံး)", !saveMode) {
-            saveMode = false
-            renderView()
-        })
-        card.addView(modeRow)
 
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
-            )
+            ).apply {
+                setMargins(0, dp(10), 0, dp(10))
+            }
         }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        val slots = listOf(
-            "title" to "Title",
-            "hook" to "Hook",
-            "caption" to "Caption",
-            "hashtags" to "Hashtags",
-            "firstComment" to "First Comment",
-            "script" to "Script",
-            "imagePrompt" to "Image Prompt",
-            "videoPrompt" to "Video Prompt"
-        )
-
-        if (saveMode) {
-            body.addView(TextView(this).apply {
-                text = "Tap any slot below to paste your copied text straight into the active Simulation Post."
-                textSize = 12f
-                setTextColor(Color.parseColor("#9CA3AF"))
-                setPadding(dp(2), 0, dp(2), dp(10))
-            })
-            for ((slotKey, slotLabel) in slots) {
-                val btn = makeSlotCard("Paste from Clipboard → $slotLabel", OverlayState.getSlotValue(slotKey)) {
-                    val clip = readClipboard()
-                    if (clip.isBlank()) {
-                        Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                    } else {
-                        OverlayState.onCapturedText?.invoke(slotKey, clip)
-                        Toast.makeText(this, "Saved → $slotLabel", Toast.LENGTH_SHORT).show()
-                    }
+        if (switcherOpen) {
+            // Create New Post + Switch Existing Posts right inside the Bubble!
+            val newRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(12))
+            }
+            val titleInput = EditText(this).apply {
+                hint = "New post title..."
+                setHintTextColor(Color.parseColor("#737988"))
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#0E1014"))
+                    setStroke(dp(1), Color.parseColor("#323746"))
+                    cornerRadius = dp(10).toFloat()
                 }
-                body.addView(btn)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val createBtn = TextView(this).apply {
+                text = "+ Create"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#0E0F12"))
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#F59E0B"))
+                    cornerRadius = dp(10).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dp(8), 0, 0, 0) }
+                setOnClickListener {
+                    val name = titleInput.text.toString().trim()
+                    PostStore.createPost(this@OverlayShelfService, name)
+                    Toast.makeText(this@OverlayShelfService, "Post created", Toast.LENGTH_SHORT).show()
+                    switcherOpen = false
+                    saveMode = true
+                    renderView()
+                }
+            }
+            newRow.addView(titleInput)
+            newRow.addView(createBtn)
+            body.addView(newRow)
+
+            if (PostStore.posts.isEmpty()) {
+                body.addView(TextView(this).apply {
+                    text = "No posts yet. Enter a title above and tap + Create."
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#9CA3AF"))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(24), dp(12), dp(24))
+                })
+            } else {
+                for (p in PostStore.posts) {
+                    val isSelected = p.id == activePost?.id
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        background = GradientDrawable().apply {
+                            setColor(if (isSelected) Color.parseColor("#26F59E0B") else Color.parseColor("#1B1E26"))
+                            setStroke(dp(1), if (isSelected) Color.parseColor("#F59E0B") else Color.parseColor("#2A2F3B"))
+                            cornerRadius = dp(12).toFloat()
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { setMargins(0, dp(3), 0, dp(3)) }
+                        setOnClickListener {
+                            PostStore.selectPost(this@OverlayShelfService, p.id)
+                            switcherOpen = false
+                            renderView()
+                        }
+                    }
+                    row.addView(TextView(this).apply {
+                        text = p.title
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(if (isSelected) Color.parseColor("#FBBF24") else Color.WHITE)
+                    })
+                    row.addView(TextView(this).apply {
+                        text = "${p.status.replaceFirstChar { it.uppercase() }} · ${p.mediaCount} media"
+                        textSize = 11f
+                        setTextColor(Color.parseColor("#9CA3AF"))
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                    body.addView(row)
+                }
             }
         } else {
-            body.addView(TextView(this).apply {
-                text = "Tap to copy · Long-press to drag straight into another app."
-                textSize = 12f
-                setTextColor(Color.parseColor("#9CA3AF"))
-                setPadding(dp(2), 0, dp(2), dp(10))
+            // SAVE / POST Switch inside the Bubble
+            val modeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(10))
+            }
+            modeRow.addView(makeModeButton("SAVE (အမြန်မှတ်)", saveMode) {
+                saveMode = true
+                renderView()
             })
-            var count = 0
-            for ((slotKey, slotLabel) in slots) {
-                val value = OverlayState.getSlotValue(slotKey).trim()
-                if (value.isNotEmpty()) {
-                    count++
-                    val btn = makeSlotCard(slotLabel, value) {
-                        copyToClipboard(value)
-                        Toast.makeText(this, "Copied $slotLabel", Toast.LENGTH_SHORT).show()
-                    }
-                    btn.setOnLongClickListener { v ->
-                        val data = ClipData.newPlainText(slotLabel, value)
-                        val shadow = View.DragShadowBuilder(v)
-                        v.startDragAndDrop(data, shadow, null, View.DRAG_FLAG_GLOBAL)
-                        true
+            modeRow.addView(makeModeButton("POST (ပြန်ယူသုံး)", !saveMode) {
+                saveMode = false
+                renderView()
+            })
+            card.addView(modeRow, 1) // Right under header
+
+            val slots = listOf(
+                "title" to "Title",
+                "hook" to "Hook",
+                "caption" to "Caption",
+                "hashtags" to "Hashtags",
+                "firstComment" to "First Comment",
+                "script" to "Script",
+                "imagePrompt" to "Image Prompt",
+                "videoPrompt" to "Video Prompt"
+            )
+
+            if (saveMode) {
+                body.addView(TextView(this).apply {
+                    text = "Tap any slot to paste copied text directly into \"${activePost?.title ?: "New Post"}\"."
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#9CA3AF"))
+                    setPadding(dp(2), 0, dp(2), dp(8))
+                })
+                for ((slotKey, slotLabel) in slots) {
+                    val existing = activePost?.getSlot(slotKey) ?: ""
+                    val btn = makeSlotCard("Paste Clipboard → $slotLabel", existing) {
+                        val clip = readClipboard()
+                        if (clip.isBlank()) {
+                            Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                        } else {
+                            PostStore.captureText(this, slotKey, clip)
+                            Toast.makeText(this, "Saved → $slotLabel", Toast.LENGTH_SHORT).show()
+                            renderView()
+                        }
                     }
                     body.addView(btn)
                 }
-            }
-            if (count == 0) {
+            } else {
                 body.addView(TextView(this).apply {
-                    text = "No text saved yet. Switch to SAVE to paste your script, caption, or prompts."
-                    textSize = 13f
+                    text = "Tap to copy · Long-press to drag directly into another app."
+                    textSize = 12f
                     setTextColor(Color.parseColor("#9CA3AF"))
-                    setPadding(dp(8), dp(24), dp(8), dp(24))
-                    gravity = Gravity.CENTER
+                    setPadding(dp(2), 0, dp(2), dp(8))
                 })
+                var count = 0
+                for ((slotKey, slotLabel) in slots) {
+                    val value = activePost?.getSlot(slotKey)?.trim() ?: ""
+                    if (value.isNotEmpty()) {
+                        count++
+                        val btn = makeSlotCard(slotLabel, value) {
+                            copyToClipboard(value)
+                            Toast.makeText(this, "Copied $slotLabel", Toast.LENGTH_SHORT).show()
+                        }
+                        btn.setOnLongClickListener { v ->
+                            val data = ClipData.newPlainText(slotLabel, value)
+                            val shadow = View.DragShadowBuilder(v)
+                            v.startDragAndDrop(data, shadow, null, View.DRAG_FLAG_GLOBAL)
+                            true
+                        }
+                        body.addView(btn)
+                    }
+                }
+                if (count == 0) {
+                    body.addView(TextView(this).apply {
+                        text = "Nothing saved in this post yet. Switch to SAVE to capture text."
+                        textSize = 13f
+                        setTextColor(Color.parseColor("#9CA3AF"))
+                        setPadding(dp(8), dp(24), dp(8), dp(24))
+                        gravity = Gravity.CENTER
+                    })
+                }
             }
         }
 
         scroll.addView(body)
         card.addView(scroll)
 
-        // Footer bar
+        // Bottom Footer: Expand to Fullscreen App vs Close Bubble
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
         }
-        val openStudioBtn = TextView(this).apply {
-            text = "Open Full PostDeck Studio"
+
+        val expandBtn = TextView(this).apply {
+            text = "Expand Fullscreen Studio"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -493,22 +618,44 @@ class OverlayShelfService : Service() {
                 setColor(Color.parseColor("#F59E0B"))
                 cornerRadius = dp(12).toFloat()
             }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 val intent = Intent(this@OverlayShelfService, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(MainActivity.EXTRA_EXPAND_FULLSCREEN, true)
                 }
                 startActivity(intent)
                 expanded = false
-                renderView()
+                switcherOpen = false
+                removeViewSafe(closeTargetView)
+                closeTargetView = null
+                removeViewSafe(rootView)
+                rootView = null
+                // Hide bubble while fullscreen studio is open
+                stopSelf()
             }
         }
-        footer.addView(openStudioBtn)
-        card.addView(footer)
+        footer.addView(expandBtn)
 
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#D1D5DB"))
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#20242E"))
+                cornerRadius = dp(12).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(dp(8), 0, 0, 0) }
+            setOnClickListener { stopSelf() }
+        }
+        footer.addView(closeBtn)
+
+        card.addView(footer)
         backdrop.addView(card)
         return backdrop
     }
@@ -527,9 +674,7 @@ class OverlayShelfService : Service() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(dp(6), 0, 0, 0)
-            }
+            ).apply { setMargins(dp(6), 0, 0, 0) }
             setOnClickListener { onClick() }
         }
     }
@@ -540,14 +685,14 @@ class OverlayShelfService : Service() {
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(11), dp(12), dp(11))
+            setPadding(dp(10), dp(11), dp(10), dp(11))
             setTextColor(if (active) Color.parseColor("#0E0F12") else Color.parseColor("#A1A6B3"))
             background = GradientDrawable().apply {
                 setColor(if (active) Color.parseColor("#F59E0B") else Color.parseColor("#1D2028"))
                 cornerRadius = dp(12).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(4), 0, dp(4), 0)
+                setMargins(dp(3), 0, dp(3), 0)
             }
             setOnClickListener { onClick() }
         }
@@ -565,9 +710,7 @@ class OverlayShelfService : Service() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, dp(4), 0, dp(4))
-            }
+            ).apply { setMargins(0, dp(4), 0, dp(4)) }
             setOnClickListener { onClick() }
         }
         box.addView(TextView(this).apply {

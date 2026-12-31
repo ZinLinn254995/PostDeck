@@ -36,12 +36,14 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     companion object {
+        const val EXTRA_EXPAND_FULLSCREEN = "extra_expand_fullscreen"
         private const val APP_HOST = "appassets.androidplatform.net"
         private const val TAG = "PostDeck"
     }
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var webReady = false
 
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -54,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        PostStore.ensureLoaded(this)
         window.decorView.setBackgroundColor(Color.parseColor("#0E0F12"))
 
         webView = WebView(this).apply {
@@ -80,6 +83,8 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
+                    webReady = true
+                    pushNativeStoreToWeb()
                     handleIncomingIntent(intent)
                 }
             }
@@ -112,26 +117,96 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(webView)
-        // Served directly from android-app/app/src/main/assets/public/
         webView.loadUrl("https://$APP_HOST/index.html")
 
-        OverlayState.onCapturedText = { slot, text ->
+        wireStoreCallbacks()
+
+        // Launch directly as the single floating Bubble when permission is already granted
+        val isExpand = intent?.getBooleanExtra(EXTRA_EXPAND_FULLSCREEN, false) == true
+        val isShare = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
+        if (!isExpand && !isShare && Settings.canDrawOverlays(this)) {
+            startBubbleService(openDialog = true)
+            moveTaskToBack(true)
+        } else if (isExpand) {
+            stopService(Intent(this, OverlayShelfService::class.java))
+        }
+    }
+
+    private fun wireStoreCallbacks() {
+        PostStore.onCapturedForWeb = { postId, slot, text ->
             runOnUiThread {
+                if (!webReady) return@runOnUiThread
+                val safeId = JSONObject.quote(postId)
                 val safeSlot = JSONObject.quote(slot)
                 val safeText = JSONObject.quote(text)
                 webView.evaluateJavascript(
-                    "window.__postdeckReceiveCapturedText && window.__postdeckReceiveCapturedText($safeSlot, $safeText);",
+                    "window.__postdeckNativeCapture && window.__postdeckNativeCapture($safeId, $safeSlot, $safeText);",
+                    null
+                )
+            }
+        }
+
+        PostStore.onCreatedPostForWeb = { postJson ->
+            runOnUiThread {
+                if (!webReady) return@runOnUiThread
+                val safeJson = JSONObject.quote(postJson)
+                webView.evaluateJavascript(
+                    "window.__postdeckNativeCreatePost && window.__postdeckNativeCreatePost($safeJson);",
+                    null
+                )
+            }
+        }
+
+        PostStore.onSelectedPostForWeb = { postId ->
+            runOnUiThread {
+                if (!webReady) return@runOnUiThread
+                val safeId = JSONObject.quote(postId)
+                webView.evaluateJavascript(
+                    "window.__postdeckNativeSelectPost && window.__postdeckNativeSelectPost($safeId);",
                     null
                 )
             }
         }
     }
 
-    /**
-     * Maps any root-relative URL produced by Vite (e.g. /index.html, /assets/index-xxx.js,
-     * /src/assets/images/foo.jpg) directly to assets/public/<path> with accurate MIME types
-     * so ES modules, CSS, and local media always resolve cleanly inside Android WebView.
-     */
+    private fun pushNativeStoreToWeb() {
+        if (!webReady || PostStore.posts.isEmpty()) return
+        val safePayload = JSONObject.quote(PostStore.exportAllJson())
+        webView.evaluateJavascript(
+            "window.__postdeckNativeHydrate && window.__postdeckNativeHydrate($safePayload);",
+            null
+        )
+    }
+
+    private fun startBubbleService(openDialog: Boolean) {
+        val svc = Intent(this, OverlayShelfService::class.java).apply {
+            putExtra(OverlayShelfService.EXTRA_OPEN_DIALOG, openDialog)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(svc)
+        } else {
+            startService(svc)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val isExpand = intent.getBooleanExtra(EXTRA_EXPAND_FULLSCREEN, false)
+        if (isExpand) {
+            stopService(Intent(this, OverlayShelfService::class.java))
+            pushNativeStoreToWeb()
+        }
+        handleIncomingIntent(intent)
+    }
+
+    override fun onDestroy() {
+        PostStore.onCapturedForWeb = null
+        PostStore.onCreatedPostForWeb = null
+        PostStore.onSelectedPostForWeb = null
+        super.onDestroy()
+    }
+
     private fun serveLocalAsset(rawPath: String): WebResourceResponse {
         val normalized = rawPath
             .substringBefore('?')
@@ -143,7 +218,6 @@ class MainActivity : AppCompatActivity() {
         if (normalized.startsWith("assets/public/")) {
             candidatePaths.add(normalized)
         }
-        // SPA route fallback for extensionless paths
         if (!normalized.contains('.')) {
             candidatePaths.add("public/index.html")
         }
@@ -155,11 +229,9 @@ class MainActivity : AppCompatActivity() {
                 val encoding = if (isTextMime(mime)) "UTF-8" else null
                 return WebResourceResponse(mime, encoding, stream)
             } catch (_: Exception) {
-                // Try next candidate
             }
         }
 
-        Log.w(TAG, "Asset not found: $normalized")
         return WebResourceResponse(
             "text/plain",
             "UTF-8",
@@ -199,17 +271,6 @@ class MainActivity : AppCompatActivity() {
             mime == "image/svg+xml"
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleIncomingIntent(intent)
-    }
-
-    override fun onDestroy() {
-        OverlayState.onCapturedText = null
-        super.onDestroy()
-    }
-
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         val action = intent.action ?: return
@@ -219,11 +280,7 @@ class MainActivity : AppCompatActivity() {
             if (type == "text/plain") {
                 val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (!sharedText.isNullOrBlank()) {
-                    val safeText = JSONObject.quote(sharedText)
-                    webView.evaluateJavascript(
-                        "window.__postdeckReceiveCapturedText && window.__postdeckReceiveCapturedText('script', $safeText);",
-                        null
-                    )
+                    PostStore.captureText(this, "script", sharedText)
                     Toast.makeText(this, "Captured shared text", Toast.LENGTH_SHORT).show()
                 }
             } else if (type.startsWith("image/") || type.startsWith("video/")) {
@@ -277,9 +334,7 @@ class MainActivity : AppCompatActivity() {
 
     inner class WebAppBridge {
         @JavascriptInterface
-        fun isOverlayGranted(): Boolean {
-            return Settings.canDrawOverlays(this@MainActivity)
-        }
+        fun isOverlayGranted(): Boolean = Settings.canDrawOverlays(this@MainActivity)
 
         @JavascriptInterface
         fun requestOverlayPermission() {
@@ -311,19 +366,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        /**
+         * Folds the fullscreen Studio directly into the single system Floating Bubble
+         * and returns the user to whatever app was underneath.
+         */
         @JavascriptInterface
-        fun openOverlay() {
+        fun collapseToBubble(openDialog: Boolean) {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
                 requestOverlayPermission()
                 return
             }
             runOnUiThread {
-                val intent = Intent(this@MainActivity, OverlayShelfService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(intent)
-                } else {
-                    startService(intent)
-                }
+                startBubbleService(openDialog = openDialog)
+                moveTaskToBack(true)
             }
         }
 
@@ -335,8 +390,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun syncActivePost(jsonPayload: String) {
-            OverlayState.updateFromJson(jsonPayload)
+        fun syncAllPosts(postsJsonArray: String, activePostId: String) {
+            PostStore.replaceFromWeb(this@MainActivity, postsJsonArray, activePostId)
         }
 
         @JavascriptInterface
