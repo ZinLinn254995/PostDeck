@@ -1,136 +1,35 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Download,
   ExternalLink,
   Layers,
   Moon,
   RotateCcw,
+  ShieldCheck,
   Sun,
   Upload,
 } from 'lucide-react';
 import { AppSettings, SimulationPost } from '../types';
 import { Translations, formatBytes } from '../i18n';
-import { isRunningInAndroidApk, openNativeOverlay } from '../androidBridge';
-
-interface ApkGuideViewProps {
-  t: Translations;
-  onOpenWebOverlay: () => void;
-  onNotify: (msg: string) => void;
-}
-
-export function ApkGuideView({
-  t,
-  onOpenWebOverlay,
-  onNotify,
-}: ApkGuideViewProps) {
-  const inApk = isRunningInAndroidApk();
-
-  const steps = [
-    { title: t.apkStep1Title, desc: t.apkStep1Desc },
-    { title: t.apkStep2Title, desc: t.apkStep2Desc },
-    { title: t.apkStep3Title, desc: t.apkStep3Desc },
-  ];
-
-  return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 max-w-4xl mx-auto w-full">
-      <div className="border-b border-[var(--border-hairline)] pb-5">
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-          {t.apkTitle}
-        </h1>
-        <p className="mt-2 text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
-          {t.apkSubtitle}
-        </p>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onOpenWebOverlay}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-black hover:bg-amber-400 transition-colors cursor-pointer"
-          >
-            <Layers className="h-4 w-4" />
-            <span>{t.overlayOpen}</span>
-          </button>
-          {inApk && (
-            <button
-              type="button"
-              onClick={() => {
-                const ok = openNativeOverlay();
-                if (!ok) {
-                  onNotify('Grant Display over other apps permission in Settings');
-                }
-              }}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
-            >
-              <ExternalLink className="h-4 w-4 text-amber-400" />
-              <span>{t.launchNativeOverlay}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 3 clean workflow steps */}
-      <div className="divide-y divide-[var(--border-hairline)] mt-2">
-        {steps.map((s) => (
-          <div key={s.title} className="py-5">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              {s.title}
-            </h2>
-            <p className="mt-1.5 text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
-              {s.desc}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* Repository Architecture Summary */}
-      <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-5">
-        <div className="text-xs font-semibold text-[var(--text-primary)] mb-3">
-          Included Android & CI Files
-        </div>
-        <div className="divide-y divide-[var(--border-hairline)] text-xs font-mono">
-          <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <span className="text-amber-400">.github/workflows/build-apk.yml</span>
-            <span className="font-sans text-[var(--text-secondary)]">
-              Builds web studio + Android APK on every push to main
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <span className="text-amber-400">android-app/.../MainActivity.kt</span>
-            <span className="font-sans text-[var(--text-secondary)]">
-              Tablet/Phone WebViewAssetLoader host, Share receiver & bridge
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <span className="text-amber-400">android-app/.../OverlayShelfService.kt</span>
-            <span className="font-sans text-[var(--text-secondary)]">
-              Native SYSTEM_ALERT_WINDOW floating SAVE / POST shelf
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <span className="text-amber-400">android-app/.../AndroidManifest.xml</span>
-            <span className="font-sans text-[var(--text-secondary)]">
-              Overlay, foreground service, FileProvider & ACTION_SEND intents
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Real-world note */}
-      <p className="mt-5 text-xs text-[var(--text-muted)] leading-relaxed max-w-2xl">
-        {t.nativeOverlayNote}
-      </p>
-    </div>
-  );
-}
+import {
+  closeNativeOverlay,
+  isNativeOverlayGranted,
+  isRunningInAndroidApk,
+  openAppPermissionSettings,
+  openNativeOverlay,
+  requestOverlayPermission,
+} from '../androidBridge';
 
 interface SettingsViewProps {
   settings: AppSettings;
   posts: SimulationPost[];
   t: Translations;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onOpenWebBubble: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onRestoreDemo: () => void;
+  onNotify: (msg: string) => void;
 }
 
 export function SettingsView({
@@ -138,12 +37,31 @@ export function SettingsView({
   posts,
   t,
   onUpdateSettings,
+  onOpenWebBubble,
   onExportBackup,
   onImportBackup,
   onRestoreDemo,
+  onNotify,
 }: SettingsViewProps) {
   const importRef = useRef<HTMLInputElement | null>(null);
   const avatarRef = useRef<HTMLInputElement | null>(null);
+  const inApk = isRunningInAndroidApk();
+  const [overlayGranted, setOverlayGranted] = useState<boolean>(() =>
+    inApk ? isNativeOverlayGranted() : true
+  );
+
+  /* Refresh permission status whenever user returns from Android Settings */
+  useEffect(() => {
+    if (!inApk) return;
+    const refresh = () => setOverlayGranted(isNativeOverlayGranted());
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [inApk]);
 
   const totalBytes = posts.reduce(
     (acc, p) => acc + p.media.reduce((s, m) => s + (m.sizeBytes || 0), 0),
@@ -171,6 +89,98 @@ export function SettingsView({
       </div>
 
       <div className="divide-y divide-[var(--border-hairline)]">
+        {/* Permissions & Floating Bubble (Direct access to Android Settings) */}
+        <section className="py-6 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Permissions & Floating Bubble
+            </h2>
+            <span
+              className={`text-xs font-medium ${
+                overlayGranted ? 'text-emerald-400' : 'text-amber-400'
+              }`}
+            >
+              {inApk
+                ? overlayGranted
+                  ? 'Overlay Allowed'
+                  : 'Permission Required'
+                : 'Preview Mode'}
+            </span>
+          </div>
+
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            {t.nativeOverlayNote}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (inApk) {
+                  requestOverlayPermission();
+                } else {
+                  onOpenWebBubble();
+                  onNotify('Floating bubble enabled (preview)');
+                }
+              }}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-black hover:bg-amber-400 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>Display over other apps Settings</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (inApk) {
+                  openAppPermissionSettings();
+                } else {
+                  onNotify('Available inside the installed Android app');
+                }
+              }}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>App Permission Settings</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (inApk) {
+                  const ok = openNativeOverlay();
+                  if (!ok) {
+                    onNotify('Please allow Display over other apps first');
+                  } else {
+                    onNotify('Floating bubble started');
+                  }
+                } else {
+                  onOpenWebBubble();
+                }
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:border-amber-500 cursor-pointer"
+            >
+              <Layers className="h-3.5 w-3.5 text-amber-500" />
+              <span>Open Floating Bubble</span>
+            </button>
+
+            {inApk && (
+              <button
+                type="button"
+                onClick={() => {
+                  closeNativeOverlay();
+                  onNotify('Floating bubble closed');
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Stop Bubble
+              </button>
+            )}
+          </div>
+        </section>
+
         {/* Appearance & Language */}
         <section className="py-6 flex flex-col gap-4">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">

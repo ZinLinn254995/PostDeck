@@ -79,9 +79,9 @@ export interface SimulationPost {
   updatedAt: number;
 }
 
-export type OverlayViewMode = 'hidden' | 'edge' | 'shelf' | 'switcher';
+export type OverlayViewMode = 'hidden' | 'bubble' | 'dialog' | 'switcher';
 export type OverlayPurpose = 'save' | 'post';
-export type NavView = 'feed' | 'ready' | 'vault' | 'apk' | 'settings';
+export type NavView = 'feed' | 'ready' | 'vault' | 'settings';
 export type LangCode = 'my' | 'en';
 export type ThemeMode = 'dark' | 'light';
 

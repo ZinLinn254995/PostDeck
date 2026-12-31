@@ -4,6 +4,7 @@ import { getMediaBlob } from './db';
 interface NativeAndroidBridge {
   isOverlayGranted?: () => boolean;
   requestOverlayPermission?: () => void;
+  openAppSettings?: () => void;
   openOverlay?: () => void;
   closeOverlay?: () => void;
   syncActivePost?: (jsonPayload: string) => void;
@@ -41,6 +42,18 @@ export function isNativeOverlayGranted(): boolean {
   }
 }
 
+export function requestOverlayPermission(): boolean {
+  if (!window.AndroidBridge?.requestOverlayPermission) return false;
+  window.AndroidBridge.requestOverlayPermission();
+  return true;
+}
+
+export function openAppPermissionSettings(): boolean {
+  if (!window.AndroidBridge?.openAppSettings) return false;
+  window.AndroidBridge.openAppSettings();
+  return true;
+}
+
 export function openNativeOverlay(): boolean {
   if (!window.AndroidBridge) return false;
   if (!isNativeOverlayGranted()) {
@@ -48,6 +61,12 @@ export function openNativeOverlay(): boolean {
     return false;
   }
   window.AndroidBridge.openOverlay?.();
+  return true;
+}
+
+export function closeNativeOverlay(): boolean {
+  if (!window.AndroidBridge?.closeOverlay) return false;
+  window.AndroidBridge.closeOverlay();
   return true;
 }
 

@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   Settings,
-  Smartphone,
   Trash2,
 } from 'lucide-react';
 import {
@@ -51,10 +50,7 @@ import { SimulationPostCard } from './components/SimulationPostCard';
 import { PostInspector } from './components/PostInspector';
 import { OverlayShelf } from './components/OverlayShelf';
 import { MediaVaultView } from './components/MediaVaultView';
-import {
-  ApkGuideView,
-  SettingsView,
-} from './components/OverlayGuideAndSettings';
+import { SettingsView } from './components/OverlayGuideAndSettings';
 import { Toast } from './components/Toast';
 
 type QueueFilter = 'all' | 'drafts' | 'ready' | 'posted';
@@ -78,7 +74,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [platformFilter, setPlatformFilter] = useState<'all' | PlatformId>('all');
-  const [overlayMode, setOverlayMode] = useState<OverlayViewMode>('edge');
+  const [overlayMode, setOverlayMode] = useState<OverlayViewMode>('bubble');
   const [overlayPurpose, setOverlayPurpose] = useState<OverlayPurpose>('save');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -444,7 +440,6 @@ export default function App() {
       count: posts.filter((p) => p.status === 'ready').length,
     },
     { id: 'vault', label: t.navVault, icon: Film },
-    { id: 'apk', label: t.navApk, icon: Smartphone },
     { id: 'settings', label: t.navSettings, icon: Settings },
   ];
 
@@ -513,7 +508,7 @@ export default function App() {
           <button
             type="button"
             onClick={() =>
-              setOverlayMode((m) => (m === 'shelf' || m === 'switcher' ? 'edge' : 'shelf'))
+              setOverlayMode((m) => (m === 'dialog' || m === 'switcher' ? 'bubble' : 'dialog'))
             }
             className="flex items-center justify-center lg:justify-start gap-2 rounded-lg bg-amber-500 px-2.5 lg:px-3.5 py-2.5 text-xs font-semibold text-black hover:bg-amber-400 transition-colors whitespace-nowrap cursor-pointer"
           >
@@ -544,7 +539,7 @@ export default function App() {
           <button
             type="button"
             onClick={() =>
-              setOverlayMode((m) => (m === 'shelf' || m === 'switcher' ? 'edge' : 'shelf'))
+              setOverlayMode((m) => (m === 'dialog' || m === 'switcher' ? 'bubble' : 'dialog'))
             }
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-black whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -763,7 +758,7 @@ export default function App() {
                           type="button"
                           onClick={() => {
                             setOverlayPurpose('post');
-                            setOverlayMode('shelf');
+                            setOverlayMode('dialog');
                           }}
                           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 text-xs font-medium text-amber-400 hover:bg-amber-500/20 whitespace-nowrap cursor-pointer"
                         >
@@ -890,21 +885,17 @@ export default function App() {
               onShareMedia={handleShareMedia}
               onPinOrDownload={handlePinOrDownload}
             />
-          ) : nav === 'apk' ? (
-            <ApkGuideView
-              t={t}
-              onOpenWebOverlay={() => setOverlayMode('shelf')}
-              onNotify={notify}
-            />
           ) : (
             <SettingsView
               settings={settings}
               posts={posts}
               t={t}
               onUpdateSettings={updateSettings}
+              onOpenWebBubble={() => setOverlayMode('bubble')}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
               onRestoreDemo={handleRestoreDemo}
+              onNotify={notify}
             />
           )}
         </main>
@@ -912,7 +903,7 @@ export default function App() {
         {/* Compact Mobile Bottom Tab Bar (56px) */}
         <nav
           aria-label="Mobile navigation"
-          className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 md:hidden h-14 border-t border-[var(--border-hairline)] bg-[var(--surface)]/95 backdrop-blur-md pb-safe"
+          className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 md:hidden h-14 border-t border-[var(--border-hairline)] bg-[var(--surface)]/95 backdrop-blur-md pb-safe"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -930,15 +921,13 @@ export default function App() {
                 }`}
               >
                 <Icon className="h-4 w-4" />
-                <span className="truncate max-w-[60px]">
+                <span className="truncate max-w-[68px]">
                   {item.id === 'feed'
                     ? 'Feed'
                     : item.id === 'ready'
                     ? 'Ready'
                     : item.id === 'vault'
                     ? 'Vault'
-                    : item.id === 'apk'
-                    ? 'APK'
                     : 'Settings'}
                 </span>
               </button>

@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,7 +14,10 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,11 +28,17 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
-import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val APP_HOST = "appassets.androidplatform.net"
+        private const val TAG = "PostDeck"
+    }
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -44,15 +54,16 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
+        window.decorView.setBackgroundColor(Color.parseColor("#0E0F12"))
 
         webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0E0F12"))
+
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = true
+            settings.allowContentAccess = true
             settings.mediaPlaybackRequiresUserGesture = false
 
             addJavascriptInterface(WebAppBridge(), "AndroidBridge")
@@ -62,7 +73,9 @@ class MainActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+                    val uri = request.url ?: return null
+                    if (uri.host != APP_HOST) return null
+                    return serveLocalAsset(uri.path ?: "/")
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
@@ -72,6 +85,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    Log.d(
+                        TAG,
+                        "[JS ${consoleMessage.messageLevel()}] ${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
+                    )
+                    return true
+                }
+
                 override fun onShowFileChooser(
                     webView: WebView,
                     callback: ValueCallback<Array<Uri>>,
@@ -91,7 +112,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(webView)
-        webView.loadUrl("https://appassets.androidplatform.net/assets/public/index.html")
+        // Served directly from android-app/app/src/main/assets/public/
+        webView.loadUrl("https://$APP_HOST/index.html")
 
         OverlayState.onCapturedText = { slot, text ->
             runOnUiThread {
@@ -103,6 +125,78 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * Maps any root-relative URL produced by Vite (e.g. /index.html, /assets/index-xxx.js,
+     * /src/assets/images/foo.jpg) directly to assets/public/<path> with accurate MIME types
+     * so ES modules, CSS, and local media always resolve cleanly inside Android WebView.
+     */
+    private fun serveLocalAsset(rawPath: String): WebResourceResponse {
+        val normalized = rawPath
+            .substringBefore('?')
+            .substringBefore('#')
+            .trimStart('/')
+            .ifBlank { "index.html" }
+
+        val candidatePaths = mutableListOf("public/$normalized")
+        if (normalized.startsWith("assets/public/")) {
+            candidatePaths.add(normalized)
+        }
+        // SPA route fallback for extensionless paths
+        if (!normalized.contains('.')) {
+            candidatePaths.add("public/index.html")
+        }
+
+        for (assetPath in candidatePaths) {
+            try {
+                val stream = assets.open(assetPath)
+                val mime = resolveMimeType(assetPath)
+                val encoding = if (isTextMime(mime)) "UTF-8" else null
+                return WebResourceResponse(mime, encoding, stream)
+            } catch (_: Exception) {
+                // Try next candidate
+            }
+        }
+
+        Log.w(TAG, "Asset not found: $normalized")
+        return WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            404,
+            "Not Found",
+            mapOf("Cache-Control" to "no-store"),
+            ByteArrayInputStream("Not found: $normalized".toByteArray())
+        )
+    }
+
+    private fun resolveMimeType(path: String): String {
+        val ext = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return when (ext) {
+            "html", "htm" -> "text/html"
+            "js", "mjs", "cjs" -> "application/javascript"
+            "css" -> "text/css"
+            "json" -> "application/json"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "ico" -> "image/x-icon"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            "ttf" -> "font/ttf"
+            "mp4" -> "video/mp4"
+            "webm" -> "video/webm"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        }
+    }
+
+    private fun isTextMime(mime: String): Boolean {
+        return mime.startsWith("text/") ||
+            mime == "application/javascript" ||
+            mime == "application/json" ||
+            mime == "image/svg+xml"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -189,11 +283,32 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun requestOverlayPermission() {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
+            runOnUiThread {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    openAppSettings()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppSettings() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Could not open app settings", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         @JavascriptInterface
@@ -202,17 +317,21 @@ class MainActivity : AppCompatActivity() {
                 requestOverlayPermission()
                 return
             }
-            val intent = Intent(this@MainActivity, OverlayShelfService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
+            runOnUiThread {
+                val intent = Intent(this@MainActivity, OverlayShelfService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
             }
         }
 
         @JavascriptInterface
         fun closeOverlay() {
-            stopService(Intent(this@MainActivity, OverlayShelfService::class.java))
+            runOnUiThread {
+                stopService(Intent(this@MainActivity, OverlayShelfService::class.java))
+            }
         }
 
         @JavascriptInterface
