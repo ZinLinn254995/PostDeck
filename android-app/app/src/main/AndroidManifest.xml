@@ -25,7 +25,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Receive shared text, images, or videos directly into the active Simulation Post -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -42,13 +41,20 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FilePickerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.PostDeck.Transparent" />
+
         <service
             android:name=".OverlayShelfService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Floating content creator overlay shelf requested by the user" />
+                android:value="Floating PostDeck Bubble Dialog requested by the user" />
         </service>
 
         <provider

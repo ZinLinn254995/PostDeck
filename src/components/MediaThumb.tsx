@@ -1,76 +1,58 @@
 import { useEffect, useState } from 'react';
-import { Film, Image as ImageIcon } from 'lucide-react';
-import { MediaItem } from '../types';
+import { Film, ImageIcon } from 'lucide-react';
+import { ProjectItem } from '../types';
 import { getMediaBlob } from '../db';
 
 interface MediaThumbProps {
-  item?: MediaItem | null;
+  item?: ProjectItem;
   className?: string;
-  objectFit?: 'cover' | 'contain';
   showVideoControls?: boolean;
-  alt?: string;
-  emptyLabel?: string;
 }
 
-export function useMediaObjectUrl(item?: MediaItem | null): string | null {
-  const [url, setUrl] = useState<string | null>(item?.staticUrl || null);
+export function MediaThumb({ item, className = '', showVideoControls = false }: MediaThumbProps) {
+  const [url, setUrl] = useState<string | null>(() => item?.staticUrl || null);
 
   useEffect(() => {
     if (!item) {
       setUrl(null);
       return;
     }
-    if (!item.hasBlob) {
-      setUrl(item.staticUrl || null);
+    if (item.staticUrl) {
+      setUrl(item.staticUrl);
       return;
     }
+    if (!item.hasBlob) {
+      setUrl(null);
+      return;
+    }
+
     let active = true;
-    let created: string | null = null;
+    let objectUrl: string | null = null;
     getMediaBlob(item.id)
       .then((blob) => {
         if (!active || !blob) return;
-        created = URL.createObjectURL(blob);
-        setUrl(created);
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
       })
       .catch(() => {
-        if (active) setUrl(item.staticUrl || null);
+        if (active) setUrl(null);
       });
+
     return () => {
       active = false;
-      if (created) URL.revokeObjectURL(created);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [item?.id, item?.hasBlob, item?.staticUrl]);
+  }, [item]);
 
-  return url;
-}
-
-export function MediaThumb({
-  item,
-  className = '',
-  objectFit = 'cover',
-  showVideoControls = false,
-  alt,
-  emptyLabel,
-}: MediaThumbProps) {
-  const url = useMediaObjectUrl(item);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [url]);
-
-  if (!item || !url || failed) {
+  if (!item || !url) {
     return (
       <div
-        className={`flex flex-col items-center justify-center gap-1.5 bg-[var(--surface-elevated)] text-[var(--text-muted)] ${className}`}
+        className={`flex items-center justify-center bg-[var(--surface-elevated)] text-[var(--text-muted)] ${className}`}
       >
         {item?.kind === 'video' ? (
-          <Film className="h-5 w-5 opacity-60" />
+          <Film className="h-5 w-5" />
         ) : (
-          <ImageIcon className="h-5 w-5 opacity-60" />
-        )}
-        {emptyLabel && (
-          <span className="text-[11px] font-medium px-2 text-center">{emptyLabel}</span>
+          <ImageIcon className="h-5 w-5" />
         )}
       </div>
     );
@@ -80,12 +62,11 @@ export function MediaThumb({
     return (
       <video
         src={url}
-        className={`${objectFit === 'contain' ? 'object-contain' : 'object-cover'} ${className}`}
+        className={`object-cover ${className}`}
         controls={showVideoControls}
         muted={!showVideoControls}
         playsInline
         preload="metadata"
-        onError={() => setFailed(true)}
       />
     );
   }
@@ -93,10 +74,9 @@ export function MediaThumb({
   return (
     <img
       src={url}
-      alt={alt || item.label}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`${objectFit === 'contain' ? 'object-contain' : 'object-cover'} ${className}`}
+      alt={item.label || item.fileName || 'Image'}
+      className={`object-cover ${className}`}
+      loading="lazy"
     />
   );
 }

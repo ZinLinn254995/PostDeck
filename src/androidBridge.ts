@@ -1,45 +1,25 @@
-import { CaptureSlot, MediaItem, PlatformId, SimulationPost } from './types';
+import { ProjectItem } from './types';
 import { getMediaBlob } from './db';
-
-export interface NativePostPayload {
-  id: string;
-  title: string;
-  hook: string;
-  caption: string;
-  hashtags: string;
-  firstComment: string;
-  script: string;
-  imagePrompt: string;
-  videoPrompt: string;
-  status: string;
-  mediaCount: number;
-  updatedAt: number;
-}
 
 interface NativeAndroidBridge {
   isOverlayGranted?: () => boolean;
+  isOverlayHost?: () => boolean;
   requestOverlayPermission?: () => void;
   openAppSettings?: () => void;
+  minimizeOverlay?: () => void;
   collapseToBubble?: (openDialog: boolean) => void;
+  expandFullscreen?: () => void;
   closeOverlay?: () => void;
-  syncAllPosts?: (postsJsonArray: string, activePostId: string) => void;
   copyText?: (text: string) => void;
-  shareMediaBase64?: (
-    base64: string,
-    fileName: string,
-    mimeType: string,
-    targetPackage: string
-  ) => void;
-  pinMediaBase64?: (base64: string, fileName: string, mimeType: string) => void;
+  readClipboard?: () => string;
+  shareMediaBase64?: (base64: string, fileName: string, mimeType: string) => void;
+  saveMediaBase64?: (base64: string, fileName: string, mimeType: string) => void;
 }
 
 declare global {
   interface Window {
     AndroidBridge?: NativeAndroidBridge;
-    __postdeckNativeHydrate?: (payloadJson: string) => void;
-    __postdeckNativeCapture?: (postId: string, slot: CaptureSlot, text: string) => void;
-    __postdeckNativeCreatePost?: (postJson: string) => void;
-    __postdeckNativeSelectPost?: (postId: string) => void;
+    __postdeckReceiveSharedText?: (text: string) => void;
     __postdeckReceiveSharedFile?: (
       fileName: string,
       mimeType: string,
@@ -50,6 +30,14 @@ declare global {
 
 export function isRunningInAndroidApk(): boolean {
   return typeof window !== 'undefined' && Boolean(window.AndroidBridge);
+}
+
+export function isAndroidOverlayHost(): boolean {
+  try {
+    return Boolean(window.AndroidBridge?.isOverlayHost?.());
+  } catch {
+    return false;
+  }
 }
 
 export function isNativeOverlayGranted(): boolean {
@@ -72,9 +60,12 @@ export function openAppPermissionSettings(): boolean {
   return true;
 }
 
-/**
- * Folds the fullscreen Android Studio directly into the single system Floating Bubble.
- */
+export function minimizeNativeOverlay(): boolean {
+  if (!window.AndroidBridge?.minimizeOverlay) return false;
+  window.AndroidBridge.minimizeOverlay();
+  return true;
+}
+
 export function collapseToNativeBubble(openDialog = false): boolean {
   if (!window.AndroidBridge?.collapseToBubble) return false;
   if (!isNativeOverlayGranted()) {
@@ -85,36 +76,16 @@ export function collapseToNativeBubble(openDialog = false): boolean {
   return true;
 }
 
+export function expandToNativeFullscreen(): boolean {
+  if (!window.AndroidBridge?.expandFullscreen) return false;
+  window.AndroidBridge.expandFullscreen();
+  return true;
+}
+
 export function closeNativeOverlay(): boolean {
   if (!window.AndroidBridge?.closeOverlay) return false;
   window.AndroidBridge.closeOverlay();
   return true;
-}
-
-export function syncAllPostsToNative(
-  posts: SimulationPost[],
-  activePostId: string
-): void {
-  if (!window.AndroidBridge?.syncAllPosts) return;
-  try {
-    const compact: NativePostPayload[] = posts.map((post) => ({
-      id: post.id,
-      title: post.title,
-      hook: post.hook,
-      caption: post.caption,
-      hashtags: post.hashtags,
-      firstComment: post.firstComment,
-      script: post.script,
-      imagePrompt: post.prompts.find((p) => p.kind === 'image')?.text ?? '',
-      videoPrompt: post.prompts.find((p) => p.kind === 'video')?.text ?? '',
-      status: post.status,
-      mediaCount: post.media.length,
-      updatedAt: post.updatedAt,
-    }));
-    window.AndroidBridge.syncAllPosts(JSON.stringify(compact), activePostId);
-  } catch {
-    // Ignore serialization errors
-  }
 }
 
 export async function copyPlainText(text: string): Promise<boolean> {
@@ -144,14 +115,21 @@ export async function copyPlainText(text: string): Promise<boolean> {
 }
 
 export async function readClipboardText(): Promise<string> {
+  if (window.AndroidBridge?.readClipboard) {
+    try {
+      return (window.AndroidBridge.readClipboard() || '').trim();
+    } catch {
+      // Fallback below
+    }
+  }
   try {
-    return await navigator.clipboard.readText();
+    return (await navigator.clipboard.readText()).trim();
   } catch {
     return '';
   }
 }
 
-async function resolveMediaBlob(item: MediaItem): Promise<Blob | null> {
+async function resolveMediaBlob(item: ProjectItem): Promise<Blob | null> {
   if (item.hasBlob) {
     return await getMediaBlob(item.id);
   }
@@ -177,34 +155,6 @@ function blobToBase64(blob: Blob): Promise<string> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-}
-
-function platformToPackage(platform?: PlatformId): string {
-  if (platform === 'tiktok') return 'com.zhiliaoapp.musically';
-  if (platform === 'facebook') return 'com.facebook.katana';
-  if (platform === 'youtube') return 'com.google.android.youtube';
-  return '';
-}
-
-export async function copyMediaImageToClipboard(
-  item: MediaItem
-): Promise<'copied' | 'unsupported' | 'failed'> {
-  if (item.kind !== 'image') return 'unsupported';
-  const blob = await resolveMediaBlob(item);
-  if (!blob) return 'failed';
-  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-    return 'unsupported';
-  }
-  try {
-    let pngBlob = blob;
-    if (blob.type !== 'image/png') {
-      pngBlob = await convertBlobToPng(blob);
-    }
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
-    return 'copied';
-  } catch {
-    return 'unsupported';
-  }
 }
 
 function convertBlobToPng(blob: Blob): Promise<Blob> {
@@ -236,62 +186,76 @@ function convertBlobToPng(blob: Blob): Promise<Blob> {
   });
 }
 
+export async function copyMediaImageToClipboard(
+  item: ProjectItem
+): Promise<'copied' | 'unsupported' | 'failed'> {
+  if (item.kind !== 'image') return 'unsupported';
+  const blob = await resolveMediaBlob(item);
+  if (!blob) return 'failed';
+  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+    return 'unsupported';
+  }
+  try {
+    const pngBlob = blob.type === 'image/png' ? blob : await convertBlobToPng(blob);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+    return 'copied';
+  } catch {
+    return 'unsupported';
+  }
+}
+
 export async function shareOrDownloadMedia(
-  item: MediaItem,
-  targetPlatform?: PlatformId
+  item: ProjectItem
 ): Promise<'shared' | 'downloaded' | 'failed'> {
   const blob = await resolveMediaBlob(item);
   if (!blob) return 'failed';
 
+  const fileName = item.fileName || `media_${item.id}.${item.kind === 'video' ? 'mp4' : 'jpg'}`;
+  const mimeType = item.mimeType || blob.type || (item.kind === 'video' ? 'video/mp4' : 'image/jpeg');
+
   if (window.AndroidBridge?.shareMediaBase64) {
     try {
       const b64 = await blobToBase64(blob);
-      window.AndroidBridge.shareMediaBase64(
-        b64,
-        item.fileName,
-        item.mimeType || blob.type,
-        platformToPackage(targetPlatform)
-      );
+      window.AndroidBridge.shareMediaBase64(b64, fileName, mimeType);
       return 'shared';
     } catch {
       return 'failed';
     }
   }
 
-  const file = new File([blob], item.fileName, { type: item.mimeType || blob.type });
+  const file = new File([blob], fileName, { type: mimeType });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: item.label });
+      await navigator.share({ files: [file], title: item.label || fileName });
       return 'shared';
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return 'shared';
     }
   }
 
-  return triggerDownload(blob, item.fileName);
+  return triggerDownload(blob, fileName);
 }
 
-export async function pinTopOrDownloadMedia(
-  item: MediaItem
-): Promise<'pinned' | 'downloaded' | 'failed'> {
+export async function saveToGalleryOrDownload(
+  item: ProjectItem
+): Promise<'saved' | 'downloaded' | 'failed'> {
   const blob = await resolveMediaBlob(item);
   if (!blob) return 'failed';
 
-  if (window.AndroidBridge?.pinMediaBase64) {
+  const fileName = item.fileName || `media_${item.id}.${item.kind === 'video' ? 'mp4' : 'jpg'}`;
+  const mimeType = item.mimeType || blob.type || (item.kind === 'video' ? 'video/mp4' : 'image/jpeg');
+
+  if (window.AndroidBridge?.saveMediaBase64) {
     try {
       const b64 = await blobToBase64(blob);
-      window.AndroidBridge.pinMediaBase64(
-        b64,
-        item.fileName,
-        item.mimeType || blob.type
-      );
-      return 'pinned';
+      window.AndroidBridge.saveMediaBase64(b64, fileName, mimeType);
+      return 'saved';
     } catch {
       return 'failed';
     }
   }
 
-  return triggerDownload(blob, item.fileName);
+  return triggerDownload(blob, fileName);
 }
 
 function triggerDownload(blob: Blob, fileName: string): 'downloaded' {

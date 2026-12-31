@@ -1,117 +1,128 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  CheckCircle2,
-  CopyPlus,
-  Film,
+  ArrowLeftRight,
   Layers,
-  LayoutGrid,
+  Maximize2,
+  Pencil,
   Plus,
-  Search,
   Settings,
   Trash2,
+  X,
 } from 'lucide-react';
-import {
-  AppSettings,
-  CaptureSlot,
-  MediaItem,
-  NavView,
-  OverlayPurpose,
-  OverlayViewMode,
-  PlatformId,
-  PostStatus,
-  SimulationPost,
-} from './types';
-import {
-  formatRelativeTime,
-  getTranslations,
-} from './i18n';
+import { AppSettings, AppViewMode, Project, ProjectItem } from './types';
+import { formatRelativeTime, getTranslations } from './i18n';
 import {
   deleteMediaBlob,
-  deletePostById,
-  loadAllPosts,
+  deleteProjectById,
+  loadAllProjects,
   loadSettings,
   putMediaBlob,
-  replaceAllPosts,
-  restoreSeedSamples,
-  savePost,
+  replaceAllProjects,
+  saveProject,
   saveSettings,
 } from './db';
-import { createEmptyPost } from './seedData';
+import { createEmptyProject } from './seedData';
 import {
+  closeNativeOverlay,
   collapseToNativeBubble,
   copyMediaImageToClipboard,
   copyPlainText,
+  expandToNativeFullscreen,
+  isAndroidOverlayHost,
   isRunningInAndroidApk,
-  NativePostPayload,
-  pinTopOrDownloadMedia,
+  minimizeNativeOverlay,
+  saveToGalleryOrDownload,
   shareOrDownloadMedia,
-  syncAllPostsToNative,
 } from './androidBridge';
-import { MediaThumb } from './components/MediaThumb';
-import { SimulationPostCard } from './components/SimulationPostCard';
-import { PostInspector } from './components/PostInspector';
-import { OverlayShelf } from './components/OverlayShelf';
-import { MediaVaultView } from './components/MediaVaultView';
-import { SettingsView } from './components/OverlayGuideAndSettings';
+import { ProjectWorkspace } from './components/ProjectWorkspace';
+import { SettingsModal } from './components/SettingsModal';
 import { Toast } from './components/Toast';
 
-type QueueFilter = 'all' | 'drafts' | 'ready' | 'posted';
+const BUBBLE_SIZE = 56;
+const EDGE_MARGIN = 12;
 
-const STATUS_DOT_COLOR: Record<PostStatus, string> = {
-  idea: 'text-slate-500 dark:text-slate-400',
-  scripting: 'text-sky-700 dark:text-sky-400',
-  generating: 'text-teal-700 dark:text-teal-400',
-  editing: 'text-indigo-600 dark:text-indigo-400',
-  ready: 'text-emerald-700 dark:text-emerald-400',
-  posted: 'text-slate-500 dark:text-slate-400',
-};
+function getInitialViewMode(): AppViewMode {
+  if (typeof window === 'undefined') return 'dialog';
+  const params = new URLSearchParams(window.location.search);
+  const modeParam = params.get('mode');
+  if (modeParam === 'full') return 'full';
+  if (modeParam === 'overlay') return 'dialog';
+  // Start in Bubble Dialog version by default
+  return 'dialog';
+}
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [posts, setPosts] = useState<SimulationPost[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const [nav, setNav] = useState<NavView>('feed');
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
-  const [mobileShowDetail, setMobileShowDetail] = useState(false);
-  const [search, setSearch] = useState('');
-  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
-  const [platformFilter, setPlatformFilter] = useState<'all' | PlatformId>('all');
-  const [overlayMode, setOverlayMode] = useState<OverlayViewMode>('bubble');
-  const [overlayPurpose, setOverlayPurpose] = useState<OverlayPurpose>('save');
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<AppViewMode>(() => getInitialViewMode());
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const [confirmDeleteProjId, setConfirmDeleteProjId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [bubbleClosedInWeb, setBubbleClosedInWeb] = useState(false);
 
+  // Draggable circle bubble state for web preview / non-overlay fallback
+  const [bubblePos, setBubblePos] = useState<{ x: number; y: number }>(() => {
+    const w = typeof window !== 'undefined' ? window.innerWidth : 420;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 760;
+    return {
+      x:
+        settings.bubbleSide === 'left'
+          ? EDGE_MARGIN
+          : Math.max(EDGE_MARGIN, w - BUBBLE_SIZE - EDGE_MARGIN),
+      y: Math.round((h * settings.bubbleYPercent) / 100),
+    };
+  });
+  const [isDraggingBubble, setIsDraggingBubble] = useState(false);
+  const [overCloseZone, setOverCloseZone] = useState(false);
+  const [snapping, setSnapping] = useState(false);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const mediaInputRef = useRef<HTMLInputElement | null>(null);
+
+  const inOverlayHost = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const p = new URLSearchParams(window.location.search).get('mode');
+    return p === 'overlay' || isAndroidOverlayHost();
+  }, []);
+
   const t = getTranslations(settings.lang);
 
   const notify = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2200);
+    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2100);
   }, []);
 
-  /* Sync theme & lang on <html> */
+  /* Sync theme, lang & transparent overlay class */
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    if (settings.theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
     root.lang = settings.lang;
+    if (inOverlayHost) root.classList.add('overlay-host');
+    else root.classList.remove('overlay-host');
     saveSettings(settings);
-  }, [settings]);
+  }, [inOverlayHost, settings]);
 
-  /* Initial IndexedDB load */
+  /* Load unified IndexedDB store */
   useEffect(() => {
     let mounted = true;
-    loadAllPosts()
+    loadAllProjects()
       .then((loaded) => {
         if (!mounted) return;
-        setPosts(loaded);
-        if (loaded.length > 0) setSelectedPostId(loaded[0].id);
+        setProjects(loaded);
+        if (loaded.length > 0) setActiveProjectId(loaded[0].id);
         setLoading(false);
       })
       .catch(() => {
@@ -122,389 +133,236 @@ export default function App() {
     };
   }, []);
 
-  const activePost = useMemo(
-    () => posts.find((p) => p.id === selectedPostId) || posts[0] || null,
-    [posts, selectedPostId]
-  );
-
-  /* Keep single native Android PostStore synced with all Simulation Posts */
-  useEffect(() => {
-    if (!loading) {
-      syncAllPostsToNative(posts, activePost?.id || '');
-    }
-  }, [posts, activePost?.id, loading]);
-
-  const handleOpenBubble = useCallback(
-    (purpose?: OverlayPurpose) => {
-      if (purpose) setOverlayPurpose(purpose);
-      if (isRunningInAndroidApk()) {
-        const ok = collapseToNativeBubble(true);
-        if (!ok) {
-          notify('Please allow Display over other apps first');
-        }
-        return;
-      }
-      setOverlayMode((m) => (m === 'dialog' || m === 'switcher' ? 'bubble' : 'dialog'));
-    },
-    [notify]
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) || projects[0] || null,
+    [activeProjectId, projects]
   );
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const updatePost = useCallback((postId: string, patch: Partial<SimulationPost>) => {
-    setPosts((prev) =>
+  const persistUpdate = useCallback((projId: string, updater: (p: Project) => Project) => {
+    setProjects((prev) =>
       prev
         .map((p) => {
-          if (p.id !== postId) return p;
-          const updated: SimulationPost = {
-            ...p,
-            ...patch,
-            updatedAt: Date.now(),
-          };
-          void savePost(updated);
-          return updated;
+          if (p.id !== projId) return p;
+          const next = updater(p);
+          void saveProject(next);
+          return next;
         })
         .sort((a, b) => b.updatedAt - a.updatedAt)
     );
   }, []);
 
-  const createNewPost = useCallback(
-    (title?: string) => {
-      const next = createEmptyPost(title || t.newPost);
-      setPosts((prev) => [next, ...prev]);
-      setSelectedPostId(next.id);
-      setNav('feed');
-      setMobileShowDetail(true);
-      void savePost(next);
-      notify(`${t.newPost}: ${next.title}`);
+  const handleCreateProject = useCallback(
+    (name: string) => {
+      const next = createEmptyProject(name);
+      setProjects((prev) => [next, ...prev]);
+      setActiveProjectId(next.id);
+      setSwitcherOpen(false);
+      setNewProjectName('');
+      void saveProject(next);
+      notify(`${t.newProject}: ${next.name}`);
     },
-    [notify, t.newPost]
+    [notify, t.newProject]
   );
 
-  const handleDuplicatePost = useCallback(
-    (post: SimulationPost) => {
-      const now = Date.now();
-      const copy: SimulationPost = {
-        ...post,
-        id: `post_${now}_${Math.random().toString(36).slice(2, 6)}`,
-        title: `${post.title} (Copy)`,
-        status: 'idea',
-        platforms: {
-          tiktok: { ...post.platforms.tiktok, posted: false, postedAt: undefined },
-          facebook: { ...post.platforms.facebook, posted: false, postedAt: undefined },
-          youtube: { ...post.platforms.youtube, posted: false, postedAt: undefined },
-        },
-        media: post.media.map((m) => ({ ...m, hasBlob: false })),
-        createdAt: now,
-        updatedAt: now,
-      };
-      setPosts((prev) => [copy, ...prev]);
-      setSelectedPostId(copy.id);
-      void savePost(copy);
-      notify(t.duplicatePost);
+  const handleRenameProject = useCallback(
+    (projId: string, name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      persistUpdate(projId, (p) => ({ ...p, name: clean, updatedAt: Date.now() }));
+      setRenamingId(null);
     },
-    [notify, t.duplicatePost]
+    [persistUpdate]
   );
 
-  const handleDeletePost = useCallback(
-    async (post: SimulationPost) => {
-      await deletePostById(post);
-      setPosts((prev) => {
-        const next = prev.filter((p) => p.id !== post.id);
-        if (selectedPostId === post.id) {
-          setSelectedPostId(next[0]?.id || null);
-          setMobileShowDetail(false);
+  const handleDeleteProject = useCallback(
+    async (project: Project) => {
+      await deleteProjectById(project);
+      setProjects((prev) => {
+        const next = prev.filter((p) => p.id !== project.id);
+        if (activeProjectId === project.id) {
+          setActiveProjectId(next[0]?.id || null);
         }
         return next;
       });
-      setConfirmDeleteId(null);
-      notify(t.deletePost);
+      setConfirmDeleteProjId(null);
+      notify(t.delete);
     },
-    [notify, selectedPostId, t.deletePost]
+    [activeProjectId, notify, t.delete]
+  );
+
+  const handleAddText = useCallback(
+    (text: string) => {
+      if (!activeProject) return;
+      const now = Date.now();
+      const item: ProjectItem = {
+        id: `item_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: 'text',
+        text,
+        createdAt: now,
+        updatedAt: now,
+      };
+      persistUpdate(activeProject.id, (p) => ({
+        ...p,
+        items: [item, ...p.items],
+        updatedAt: now,
+      }));
+    },
+    [activeProject, persistUpdate]
+  );
+
+  const handleUpdateText = useCallback(
+    (itemId: string, nextText: string) => {
+      if (!activeProject) return;
+      const now = Date.now();
+      persistUpdate(activeProject.id, (p) => ({
+        ...p,
+        items: p.items.map((it) =>
+          it.id === itemId ? { ...it, text: nextText, updatedAt: now } : it
+        ),
+        updatedAt: now,
+      }));
+    },
+    [activeProject, persistUpdate]
   );
 
   const handleAddFiles = useCallback(
-    async (postId: string, files: FileList | File[]) => {
-      const list = Array.from(files).filter(
+    async (files: FileList | File[]) => {
+      if (!activeProject) return;
+      const valid = Array.from(files).filter(
         (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
       );
-      if (list.length === 0) {
-        notify('Select image or video files');
-        return;
-      }
+      if (valid.length === 0) return;
 
-      const added: MediaItem[] = [];
-      for (const file of list) {
-        const id = `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const added: ProjectItem[] = [];
+      for (const file of valid) {
+        const now = Date.now();
+        const id = `media_${now}_${Math.random().toString(36).slice(2, 7)}`;
         await putMediaBlob(id, file);
-        const kind = file.type.startsWith('video/') ? 'video' : 'image';
-        const baseName = file.name.replace(/\.[^/.]+$/, '');
         added.push({
           id,
-          kind,
-          label: baseName || (kind === 'video' ? 'Video Clip' : 'Image'),
+          kind: file.type.startsWith('video/') ? 'video' : 'image',
+          label: file.name.replace(/\.[^/.]+$/, '') || 'Media',
           fileName: file.name,
           mimeType: file.type,
           sizeBytes: file.size,
           hasBlob: true,
-          createdAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
         });
       }
 
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== postId) return p;
-          const updated: SimulationPost = {
-            ...p,
-            media: [...p.media, ...added],
-            updatedAt: Date.now(),
-          };
-          void savePost(updated);
-          return updated;
-        })
-      );
-      notify(`+${added.length} media saved`);
+      persistUpdate(activeProject.id, (p) => ({
+        ...p,
+        items: [...added, ...p.items],
+        updatedAt: Date.now(),
+      }));
+      notify(`+${added.length} media`);
     },
-    [notify]
+    [activeProject, notify, persistUpdate]
   );
 
-  const handleCaptureText = useCallback(
-    (slot: CaptureSlot, text: string) => {
-      const target = activePost;
-      if (!target) {
-        const fresh = createEmptyPost(slot === 'title' ? text.slice(0, 48) : 'Quick Draft');
-        if (slot === 'imagePrompt' || slot === 'videoPrompt') {
-          fresh.prompts = [
-            {
-              id: `pr_${Date.now()}`,
-              kind: slot === 'imagePrompt' ? 'image' : 'video',
-              tool: 'AI Tool',
-              sceneLabel: 'Captured',
-              text,
-              createdAt: Date.now(),
-            },
-          ];
-        } else {
-          fresh[slot] = text;
-        }
-        setPosts((prev) => [fresh, ...prev]);
-        setSelectedPostId(fresh.id);
-        void savePost(fresh);
-        notify(`Saved to ${t.slotLabels[slot]}`);
-        return;
-      }
-
-      if (slot === 'imagePrompt' || slot === 'videoPrompt') {
-        const newPrompt = {
-          id: `pr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          kind: (slot === 'imagePrompt' ? 'image' : 'video') as 'image' | 'video',
-          tool: 'AI Tool',
-          sceneLabel: `Scene ${target.prompts.length + 1}`,
-          text,
-          createdAt: Date.now(),
-        };
-        updatePost(target.id, { prompts: [newPrompt, ...target.prompts] });
-      } else if (slot === 'title' || slot === 'hook' || slot === 'hashtags') {
-        updatePost(target.id, { [slot]: text });
-      } else {
-        const prevVal = target[slot];
-        updatePost(target.id, {
-          [slot]: prevVal ? `${prevVal}\n${text}` : text,
-        });
-      }
-      notify(`Saved → ${t.slotLabels[slot]}`);
-    },
-    [activePost, notify, t.slotLabels, updatePost]
-  );
-
-  /* Two-way native callbacks: anything done inside the single Android Bubble updates IndexedDB */
-  useEffect(() => {
-    const mergeNativeCapture = (postId: string, slot: CaptureSlot, text: string) => {
-      setPosts((prev) => {
-        const exists = prev.some((p) => p.id === postId);
-        if (!exists) return prev;
-        return prev
-          .map((p) => {
-            if (p.id !== postId) return p;
-            let updated: SimulationPost = { ...p, updatedAt: Date.now() };
-            if (slot === 'imagePrompt' || slot === 'videoPrompt') {
-              const newPrompt = {
-                id: `pr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-                kind: (slot === 'imagePrompt' ? 'image' : 'video') as 'image' | 'video',
-                tool: 'AI Tool',
-                sceneLabel: `Scene ${p.prompts.length + 1}`,
-                text,
-                createdAt: Date.now(),
-              };
-              updated.prompts = [newPrompt, ...p.prompts];
-            } else if (slot === 'title' || slot === 'hook' || slot === 'hashtags') {
-              updated = { ...updated, [slot]: text };
-            } else {
-              const prevVal = p[slot];
-              updated = { ...updated, [slot]: prevVal ? `${prevVal}\n${text}` : text };
-            }
-            void savePost(updated);
-            return updated;
-          })
-          .sort((a, b) => b.updatedAt - a.updatedAt);
+  const handleMoveItem = useCallback(
+    (itemId: string, dir: -1 | 1) => {
+      if (!activeProject) return;
+      persistUpdate(activeProject.id, (p) => {
+        const idx = p.items.findIndex((i) => i.id === itemId);
+        const target = idx + dir;
+        if (idx < 0 || target < 0 || target >= p.items.length) return p;
+        const arr = [...p.items];
+        const [moved] = arr.splice(idx, 1);
+        arr.splice(target, 0, moved);
+        return { ...p, items: arr, updatedAt: Date.now() };
       });
-    };
+    },
+    [activeProject, persistUpdate]
+  );
 
-    window.__postdeckNativeCapture = mergeNativeCapture;
+  const handleDeleteItem = useCallback(
+    (item: ProjectItem) => {
+      if (!activeProject) return;
+      persistUpdate(activeProject.id, (p) => ({
+        ...p,
+        items: p.items.filter((i) => i.id !== item.id),
+        updatedAt: Date.now(),
+      }));
+    },
+    [activeProject, persistUpdate]
+  );
 
-    window.__postdeckNativeCreatePost = (postJson) => {
-      try {
-        const np = JSON.parse(postJson) as NativePostPayload;
-        const fresh = createEmptyPost(np.title || 'Quick Post');
-        fresh.id = np.id;
-        fresh.updatedAt = np.updatedAt || Date.now();
-        setPosts((prev) => {
-          if (prev.some((p) => p.id === fresh.id)) return prev;
-          void savePost(fresh);
-          return [fresh, ...prev];
-        });
-        setSelectedPostId(fresh.id);
-      } catch {
-        // Ignore malformed payloads
+  const handleRestoreItem = useCallback(
+    (item: ProjectItem, index: number) => {
+      if (!activeProject) return;
+      persistUpdate(activeProject.id, (p) => {
+        if (p.items.some((i) => i.id === item.id)) return p;
+        const arr = [...p.items];
+        arr.splice(Math.min(Math.max(0, index), arr.length), 0, item);
+        return { ...p, items: arr, updatedAt: Date.now() };
+      });
+    },
+    [activeProject, persistUpdate]
+  );
+
+  /* Android Share-to-PostDeck listeners */
+  useEffect(() => {
+    window.__postdeckReceiveSharedText = (text: string) => {
+      if (text?.trim()) {
+        handleAddText(text.trim());
+        notify('Added shared text');
       }
     };
-
-    window.__postdeckNativeSelectPost = (postId) => {
-      setSelectedPostId(postId);
-    };
-
-    window.__postdeckNativeHydrate = (payloadJson) => {
-      try {
-        const parsed = JSON.parse(payloadJson) as {
-          activePostId?: string;
-          posts?: NativePostPayload[];
-        };
-        if (!Array.isArray(parsed.posts) || parsed.posts.length === 0) return;
-        setPosts((prev) => {
-          const map = new Map(prev.map((p) => [p.id, p]));
-          let changed = false;
-          for (const np of parsed.posts || []) {
-            const existing = map.get(np.id);
-            if (!existing) {
-              const fresh = createEmptyPost(np.title || 'Quick Post');
-              fresh.id = np.id;
-              fresh.hook = np.hook || '';
-              fresh.caption = np.caption || '';
-              fresh.hashtags = np.hashtags || '';
-              fresh.firstComment = np.firstComment || '';
-              fresh.script = np.script || '';
-              fresh.updatedAt = np.updatedAt || Date.now();
-              if (np.imagePrompt) {
-                fresh.prompts.push({
-                  id: `pr_img_${np.id}`,
-                  kind: 'image',
-                  tool: 'AI Tool',
-                  sceneLabel: 'Scene 1',
-                  text: np.imagePrompt,
-                  createdAt: Date.now(),
-                });
-              }
-              if (np.videoPrompt) {
-                fresh.prompts.push({
-                  id: `pr_vid_${np.id}`,
-                  kind: 'video',
-                  tool: 'AI Tool',
-                  sceneLabel: 'Scene 1',
-                  text: np.videoPrompt,
-                  createdAt: Date.now(),
-                });
-              }
-              map.set(fresh.id, fresh);
-              void savePost(fresh);
-              changed = true;
-            } else if ((np.updatedAt || 0) > existing.updatedAt) {
-              const updated: SimulationPost = {
-                ...existing,
-                title: np.title || existing.title,
-                hook: np.hook ?? existing.hook,
-                caption: np.caption ?? existing.caption,
-                hashtags: np.hashtags ?? existing.hashtags,
-                firstComment: np.firstComment ?? existing.firstComment,
-                script: np.script ?? existing.script,
-                updatedAt: np.updatedAt || Date.now(),
-              };
-              map.set(updated.id, updated);
-              void savePost(updated);
-              changed = true;
-            }
-          }
-          if (!changed) return prev;
-          return Array.from(map.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-        });
-        if (parsed.activePostId) {
-          setSelectedPostId(parsed.activePostId);
-        }
-      } catch {
-        // Ignore malformed hydration payloads
-      }
-    };
-
     window.__postdeckReceiveSharedFile = (fileName, mimeType, base64) => {
       try {
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         const file = new File([bytes], fileName, { type: mimeType });
-        const targetId = activePost?.id;
-        if (targetId) {
-          void handleAddFiles(targetId, [file]);
-        }
+        void handleAddFiles([file]);
       } catch {
         notify('Could not import shared file');
       }
     };
-
     return () => {
-      delete window.__postdeckNativeCapture;
-      delete window.__postdeckNativeCreatePost;
-      delete window.__postdeckNativeSelectPost;
-      delete window.__postdeckNativeHydrate;
+      delete window.__postdeckReceiveSharedText;
       delete window.__postdeckReceiveSharedFile;
     };
-  }, [activePost?.id, handleAddFiles, notify]);
+  }, [handleAddFiles, handleAddText, notify]);
 
-  const handleCopy = useCallback(
-    async (text: string, label: string) => {
+  const handleCopyText = useCallback(
+    async (text: string) => {
       const ok = await copyPlainText(text);
-      notify(ok ? `${t.copied}: ${label}` : 'Copy failed');
+      notify(ok ? t.copied : 'Copy failed');
     },
     [notify, t.copied]
   );
 
   const handleCopyImage = useCallback(
-    async (item: MediaItem) => {
+    async (item: ProjectItem) => {
       const res = await copyMediaImageToClipboard(item);
-      if (res === 'copied') notify(`${t.copied}: ${item.label}`);
-      else if (res === 'unsupported') notify('Image clipboard unsupported — use Share/Save');
-      else notify('Could not copy image');
+      if (res === 'copied') notify(t.copied);
+      else if (res === 'unsupported') notify('Use Share or Save for this image');
+      else notify('Copy failed');
     },
     [notify, t.copied]
   );
 
   const handleShareMedia = useCallback(
-    async (item: MediaItem, platform?: PlatformId) => {
-      const res = await shareOrDownloadMedia(item, platform);
-      if (res === 'shared') notify(`Shared: ${item.label}`);
-      else if (res === 'downloaded') notify(`Downloaded: ${item.label}`);
-      else notify('Share failed');
+    async (item: ProjectItem) => {
+      const res = await shareOrDownloadMedia(item);
+      if (res === 'downloaded') notify('Downloaded');
+      else if (res === 'failed') notify('Share failed');
     },
     [notify]
   );
 
-  const handlePinOrDownload = useCallback(
-    async (item: MediaItem) => {
-      const res = await pinTopOrDownloadMedia(item);
-      if (res === 'pinned') notify('Pinned to top of Gallery');
-      else if (res === 'downloaded') notify(`Saved: ${item.fileName}`);
+  const handleSaveMedia = useCallback(
+    async (item: ProjectItem) => {
+      const res = await saveToGalleryOrDownload(item);
+      if (res === 'saved') notify('Saved to Gallery');
+      else if (res === 'downloaded') notify('Downloaded');
       else notify('Save failed');
     },
     [notify]
@@ -513,38 +371,35 @@ export default function App() {
   const handleExportBackup = useCallback(() => {
     const payload = {
       app: 'PostDeck',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      settings,
-      posts,
+      projects,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `postdeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `postdeck-projects-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     notify('Backup exported');
-  }, [notify, posts, settings]);
+  }, [notify, projects]);
 
   const handleImportBackup = useCallback(
     async (file: File) => {
       try {
         const text = await file.text();
-        const parsed = JSON.parse(text) as { posts?: SimulationPost[] };
-        if (!Array.isArray(parsed.posts)) {
+        const parsed = JSON.parse(text) as { projects?: Project[] };
+        if (!Array.isArray(parsed.projects)) {
           notify('Invalid backup JSON');
           return;
         }
-        await replaceAllPosts(parsed.posts);
-        setPosts(parsed.posts);
-        setSelectedPostId(parsed.posts[0]?.id || null);
-        notify(`Restored ${parsed.posts.length} posts`);
+        await replaceAllProjects(parsed.projects);
+        setProjects(parsed.projects);
+        setActiveProjectId(parsed.projects[0]?.id || null);
+        notify(`Imported ${parsed.projects.length} projects`);
       } catch {
         notify('Could not read backup file');
       }
@@ -552,560 +407,546 @@ export default function App() {
     [notify]
   );
 
-  const handleRestoreDemo = useCallback(async () => {
-    const seeded = await restoreSeedSamples();
-    setPosts(seeded);
-    setSelectedPostId(seeded[0]?.id || null);
-    notify('Sample posts restored');
-  }, [notify]);
+  /* Mode Transitions (Unified across Android Overlay Host, Android Fullscreen, and Web Preview) */
+  const handleMinimizeToBubble = () => {
+    if (inOverlayHost) {
+      minimizeNativeOverlay();
+      return;
+    }
+    setSwitcherOpen(false);
+    setViewMode('bubble');
+  };
 
-  const filteredPosts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return posts.filter((p) => {
-      if (nav === 'ready' && p.status !== 'ready') return false;
-      if (nav === 'feed') {
-        if (queueFilter === 'drafts' && (p.status === 'ready' || p.status === 'posted')) return false;
-        if (queueFilter === 'ready' && p.status !== 'ready') return false;
-        if (queueFilter === 'posted' && p.status !== 'posted') return false;
+  const handleExpandFullscreen = () => {
+    if (inOverlayHost) {
+      expandToNativeFullscreen();
+      return;
+    }
+    setSwitcherOpen(false);
+    setViewMode('full');
+  };
+
+  const handleSwitchToBubbleDialog = () => {
+    if (isRunningInAndroidApk() && !inOverlayHost) {
+      const ok = collapseToNativeBubble(true);
+      if (ok) return;
+    }
+    setSwitcherOpen(false);
+    setBubbleClosedInWeb(false);
+    setViewMode('dialog');
+  };
+
+  const handleCloseBubbleCompletely = () => {
+    if (inOverlayHost) {
+      closeNativeOverlay();
+      return;
+    }
+    setBubbleClosedInWeb(true);
+    setViewMode('full');
+  };
+
+  /* Keep WebView media blob cleanup safe on project deletion (already handled in deleteProjectById) */
+  void deleteMediaBlob;
+
+  /* Web preview draggable Chat Head handlers */
+  const handleBubblePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setSnapping(false);
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: bubblePos.x,
+      originY: bubblePos.y,
+      moved: false,
+    };
+  };
+
+  const handleBubblePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) {
+      drag.moved = true;
+      setIsDraggingBubble(true);
+    }
+    if (drag.moved) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const nextX = Math.min(Math.max(4, drag.originX + dx), Math.max(4, w - BUBBLE_SIZE - 4));
+      const nextY = Math.min(Math.max(16, drag.originY + dy), Math.max(16, h - BUBBLE_SIZE - 12));
+      setBubblePos({ x: nextX, y: nextY });
+      const cx = nextX + BUBBLE_SIZE / 2;
+      const cy = nextY + BUBBLE_SIZE / 2;
+      setOverCloseZone(Math.hypot(cx - w / 2, cy - (h - 76)) < 76);
+    }
+  };
+
+  const handleBubblePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (drag && drag.moved) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = bubblePos.x + BUBBLE_SIZE / 2;
+      const cy = bubblePos.y + BUBBLE_SIZE / 2;
+      const hitClose = Math.hypot(cx - w / 2, cy - (h - 76)) < 76;
+      setIsDraggingBubble(false);
+      setOverCloseZone(false);
+      if (hitClose) {
+        setBubbleClosedInWeb(true);
+        setViewMode('full');
+        return;
       }
-      if (platformFilter !== 'all' && !p.platforms[platformFilter].enabled) return false;
-      if (q) {
-        const hay = `${p.title} ${p.hook} ${p.caption} ${p.hashtags} ${p.script}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [nav, platformFilter, posts, queueFilter, search]);
+      const snapLeft = cx < w / 2;
+      const snapX = snapLeft ? EDGE_MARGIN : Math.max(EDGE_MARGIN, w - BUBBLE_SIZE - EDGE_MARGIN);
+      const clampedY = Math.min(Math.max(48, bubblePos.y), Math.max(48, h - BUBBLE_SIZE - 76));
+      setSnapping(true);
+      setBubblePos({ x: snapX, y: clampedY });
+      updateSettings({
+        bubbleSide: snapLeft ? 'left' : 'right',
+        bubbleYPercent: Math.round((clampedY / Math.max(1, h)) * 100),
+      });
+    } else {
+      setIsDraggingBubble(false);
+      setOverCloseZone(false);
+      setViewMode('dialog');
+    }
+  };
 
-  const navItems: { id: NavView; label: string; icon: typeof LayoutGrid; count?: number }[] = [
-    { id: 'feed', label: t.navFeed, icon: LayoutGrid, count: posts.length },
-    {
-      id: 'ready',
-      label: t.navReady,
-      icon: CheckCircle2,
-      count: posts.filter((p) => p.status === 'ready').length,
-    },
-    { id: 'vault', label: t.navVault, icon: Film },
-    { id: 'settings', label: t.navSettings, icon: Settings },
-  ];
+  const renderProjectList = (onPick?: () => void) => (
+    <div className="flex flex-col gap-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleCreateProject(newProjectName.trim() || `${t.projects} ${projects.length + 1}`);
+          onPick?.();
+        }}
+        className="flex items-center gap-2"
+      >
+        <input
+          value={newProjectName}
+          onChange={(e) => setNewProjectName(e.target.value)}
+          placeholder={t.projectNamePlaceholder}
+          className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--canvas)] px-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-teal-600"
+        />
+        <button
+          type="submit"
+          className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer whitespace-nowrap"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>{t.create}</span>
+        </button>
+      </form>
 
-  const isQueueView = nav === 'feed' || nav === 'ready';
-
-  return (
-    <div className="flex h-screen w-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]">
-      {/* LEFT NAVIGATION RAIL (Tablet compact md:w-[72px], Wide Studio lg:w-56) */}
-      <aside className="hidden md:flex md:w-[72px] lg:w-56 shrink-0 flex-col justify-between border-r border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 lg:px-4 py-4">
-        <div className="flex flex-col gap-6">
-          {/* Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => setNav('feed')}
-            className="flex items-center justify-center lg:justify-start gap-2.5 px-1.5 text-left cursor-pointer"
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white font-bold text-sm">
-              P
-            </span>
-            <span className="hidden lg:inline text-base font-bold tracking-tight whitespace-nowrap">
-              {t.appName}
-            </span>
-          </button>
-
-          {/* Primary Nav */}
-          <nav className="flex flex-col gap-1" aria-label="Main navigation">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = nav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setNav(item.id);
-                    setMobileShowDetail(false);
+      <div className="flex flex-col gap-1.5">
+        {projects.map((p) => {
+          const active = p.id === activeProject?.id;
+          const isRenaming = renamingId === p.id;
+          const isConfirmDel = confirmDeleteProjId === p.id;
+          return (
+            <div
+              key={p.id}
+              className={`rounded-xl border transition-colors ${
+                active
+                  ? 'border-teal-600/50 bg-teal-600/10'
+                  : 'border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-elevated)]/60'
+              }`}
+            >
+              {isRenaming ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleRenameProject(p.id, renameText);
                   }}
-                  title={item.label}
-                  className={`flex items-center justify-center lg:justify-between gap-2.5 rounded-lg px-2.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)]/60 hover:text-[var(--text-primary)]'
-                  }`}
+                  className="flex items-center gap-1.5 p-2"
                 >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        active ? 'text-teal-600 dark:text-teal-400' : ''
-                      }`}
-                    />
-                    <span className="hidden lg:inline truncate">{item.label}</span>
+                  <input
+                    value={renameText}
+                    onChange={(e) => setRenameText(e.target.value)}
+                    autoFocus
+                    className="min-w-0 flex-1 rounded-lg border border-teal-600 bg-[var(--canvas)] px-2 py-1 text-xs text-[var(--text-primary)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                  >
+                    {t.save}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenamingId(null)}
+                    className="rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-[11px] text-[var(--text-secondary)] cursor-pointer"
+                  >
+                    {t.cancel}
+                  </button>
+                </form>
+              ) : isConfirmDel ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <span className="text-red-700 dark:text-red-300 truncate">
+                    {t.delete}?
                   </span>
-                  {typeof item.count === 'number' && (
-                    <span className="hidden lg:inline font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteProjId(null)}
+                      className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-2 py-1 text-[11px] text-[var(--text-primary)] cursor-pointer"
+                    >
+                      {t.cancel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteProject(p)}
+                      className="rounded-md bg-red-600 px-2 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                    >
+                      {t.delete}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 px-3 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveProjectId(p.id);
+                      onPick?.();
+                    }}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div
+                      className={`text-xs font-semibold truncate ${
+                        active
+                          ? 'text-teal-700 dark:text-teal-300'
+                          : 'text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {p.name}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                      {p.items.length} items · {formatRelativeTime(p.updatedAt)}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenamingId(p.id);
+                      setRenameText(p.name);
+                    }}
+                    aria-label={t.rename}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteProjId(p.id)}
+                    aria-label={t.delete}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  /* Loading state */
+  if (loading) {
+    return (
+      <div
+        className={`flex h-screen w-full items-center justify-center ${
+          inOverlayHost ? 'bg-transparent' : 'bg-[var(--canvas)]'
+        }`}
+      >
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-teal-600/25 border-t-teal-600" />
+      </div>
+    );
+  }
+
+  /* 1. BUBBLE DIALOG VERSION (Default on launch AND 100% identical inside Android Overlay WebView!) */
+  if (viewMode === 'dialog' || inOverlayHost) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="PostDeck Bubble Dialog"
+        onClick={handleMinimizeToBubble}
+        className="fixed inset-0 flex items-center justify-center bg-slate-900/45 dark:bg-black/65 p-3 sm:p-5 backdrop-blur-xs"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="flex h-[min(86vh,820px)] w-[min(94vw,680px)] flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--canvas)] text-[var(--text-primary)] shadow-2xl"
+        >
+          {/* Compact Dialog Header */}
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setSwitcherOpen((v) => !v)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
+                P
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1 text-[11px] font-medium text-teal-700 dark:text-teal-400">
+                  <span>{switcherOpen ? t.done : t.switchProject}</span>
+                  <ArrowLeftRight className="h-3 w-3" />
+                  <span className="font-mono tabular-nums">({projects.length})</span>
+                </div>
+                <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                  {activeProject ? activeProject.name : t.emptyProjectsTitle}
+                </div>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label={t.settings}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleMinimizeToBubble}
+                aria-label={t.minimize}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-sm font-semibold text-[var(--text-primary)] hover:opacity-85 cursor-pointer"
+              >
+                —
+              </button>
+            </div>
+          </header>
+
+          {/* Body: Switcher OR Single Project Workspace */}
+          {switcherOpen ? (
+            <div className="flex-1 overflow-y-auto p-4">
+              {renderProjectList(() => setSwitcherOpen(false))}
+            </div>
+          ) : (
+            <ProjectWorkspace
+              project={activeProject}
+              compact
+              t={t}
+              onAddText={handleAddText}
+              onUpdateText={handleUpdateText}
+              onAddFiles={(files) => void handleAddFiles(files)}
+              onMoveItem={handleMoveItem}
+              onDeleteItem={handleDeleteItem}
+              onRestoreItem={handleRestoreItem}
+              onCopyText={(txt) => void handleCopyText(txt)}
+              onCopyImage={(item) => void handleCopyImage(item)}
+              onShareMedia={(item) => void handleShareMedia(item)}
+              onSaveMedia={(item) => void handleSaveMedia(item)}
+              onCreateProject={handleCreateProject}
+              onNotify={notify}
+            />
+          )}
+
+          {/* Bottom Bar: Expand Fullscreen & Close */}
+          <footer className="flex shrink-0 items-center gap-2 border-t border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2.5">
+            <button
+              type="button"
+              onClick={handleExpandFullscreen}
+              className="flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>{t.expandFull}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseBubbleCompletely}
+              aria-label={t.close}
+              className="flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </footer>
         </div>
 
-        {/* Bottom Overlay Shelf Toggle */}
-        <div className="flex flex-col gap-2">
+        <SettingsModal
+          open={settingsOpen}
+          settings={settings}
+          t={t}
+          onClose={() => setSettingsOpen(false)}
+          onUpdateSettings={updateSettings}
+          onExportBackup={handleExportBackup}
+          onImportBackup={(f) => void handleImportBackup(f)}
+          onNotify={notify}
+        />
+        <Toast message={toastMsg} />
+      </div>
+    );
+  }
+
+  /* 2. FULLSCREEN VERSION (also hosts the minimized circular Bubble on Web Preview) */
+  return (
+    <div className="flex h-screen w-full overflow-hidden bg-[var(--canvas)] text-[var(--text-primary)]">
+      {/* Tablet/Desktop Left Project Rail */}
+      <aside className="hidden md:flex md:w-[252px] lg:w-[276px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--surface)]">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-xs font-bold text-white">
+              P
+            </span>
+            <span className="text-sm font-bold tracking-tight truncate">{t.appName}</span>
+          </div>
           <button
             type="button"
-            onClick={() => handleOpenBubble()}
-            className="flex items-center justify-center lg:justify-start gap-2 rounded-lg bg-teal-600 px-2.5 lg:px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-teal-700 transition-colors whitespace-nowrap cursor-pointer"
+            onClick={() => setSettingsOpen(true)}
+            aria-label={t.settings}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <Layers className="h-4 w-4 shrink-0" />
-            <span className="hidden lg:inline">Bubble Mode</span>
+            <Settings className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3">{renderProjectList()}</div>
+
+        <div className="border-t border-[var(--border-hairline)] p-3">
+          <button
+            type="button"
+            onClick={handleSwitchToBubbleDialog}
+            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
+          >
+            <Layers className="h-4 w-4" />
+            <span>{t.toBubble}</span>
           </button>
         </div>
       </aside>
 
-      {/* MAIN CONTENT REGION */}
-      <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
-        {/* Compact Mobile Top Bar (<= 52px to stay well inside 15% sticky cap) */}
-        <header className="flex md:hidden h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--surface)] px-4">
-          {mobileShowDetail && isQueueView ? (
+      {/* Main Active Project Area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 md:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {/* Mobile Project Switcher Trigger */}
             <button
               type="button"
-              onClick={() => setMobileShowDetail(false)}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)] whitespace-nowrap cursor-pointer"
+              onClick={() => setSwitcherOpen((v) => !v)}
+              className="flex md:hidden min-w-0 items-center gap-2 text-left cursor-pointer"
             >
-              <ArrowLeft className="h-4 w-4" />
-              <span>{t.backToQueue}</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-[11px] font-bold text-white">
+                P
+              </span>
+              <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                {activeProject ? activeProject.name : t.appName}
+              </span>
+              <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
             </button>
-          ) : (
-            <span className="text-base font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
-              {t.appName}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => handleOpenBubble()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span>Bubble</span>
-          </button>
+
+            <h1 className="hidden md:block text-sm font-semibold text-[var(--text-primary)] truncate">
+              {activeProject ? activeProject.name : t.emptyProjectsTitle}
+            </h1>
+            {activeProject && (
+              <span className="hidden md:inline font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
+                {activeProject.items.length} items
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={t.settings}
+              className="flex md:hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] cursor-pointer"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleSwitchToBubbleDialog}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer whitespace-nowrap"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>{t.toBubble}</span>
+            </button>
+          </div>
         </header>
 
-        {/* WORKSPACE VIEWS */}
-        <main className="flex flex-1 min-h-0 overflow-hidden pb-14 md:pb-0">
-          {isQueueView ? (
-            <div className="flex flex-1 min-w-0 overflow-hidden">
-              {/* CENTER QUEUE PANE (Compact) */}
-              <section
-                className={`${
-                  mobileShowDetail ? 'hidden md:flex' : 'flex'
-                } w-full md:w-[260px] lg:w-[276px] xl:w-[296px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--canvas)]`}
-              >
-                {/* Compact Queue Header & Search */}
-                <div className="flex flex-col gap-2 border-b border-[var(--border-hairline)] px-3 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h1 className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                      {nav === 'ready' ? t.navReady : t.navFeed}
-                    </h1>
-                    <button
-                      type="button"
-                      onClick={() => createNewPost()}
-                      className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] hover:border-teal-600 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Plus className="h-3 w-3 text-teal-600 dark:text-teal-400" />
-                      <span>{t.newPost}</span>
-                    </button>
-                  </div>
+        {/* Mobile Project Drawer Sheet */}
+        {switcherOpen && (
+          <div className="md:hidden max-h-[55vh] overflow-y-auto border-b border-[var(--border-hairline)] bg-[var(--surface)] p-4">
+            {renderProjectList(() => setSwitcherOpen(false))}
+          </div>
+        )}
 
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-muted)]" />
-                    <input
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder={t.searchPlaceholder}
-                      className="min-h-[34px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] pl-8 pr-2.5 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-teal-600"
-                    />
-                  </div>
-
-                  {/* Compact Status Filter + Platform Row */}
-                  <div className="flex flex-col gap-1.5">
-                    {nav === 'feed' && (
-                      <div className="grid grid-cols-4 gap-0.5 rounded-md bg-[var(--surface-elevated)] p-0.5">
-                        {(
-                          [
-                            { id: 'all', label: t.allStatuses },
-                            { id: 'drafts', label: t.statusDrafts },
-                            { id: 'ready', label: 'Ready' },
-                            { id: 'posted', label: 'Posted' },
-                          ] as { id: QueueFilter; label: string }[]
-                        ).map((f) => (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setQueueFilter(f.id)}
-                            className={`rounded py-1.5 px-0.5 text-[10px] font-medium leading-normal transition-colors whitespace-nowrap truncate cursor-pointer ${
-                              queueFilter === f.id
-                                ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-sm'
-                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-3 text-[11px] px-0.5">
-                      {(['all', 'tiktok', 'facebook', 'youtube'] as const).map((pf) => (
-                        <button
-                          key={pf}
-                          type="button"
-                          onClick={() => setPlatformFilter(pf)}
-                          className={`font-medium transition-colors capitalize whitespace-nowrap cursor-pointer ${
-                            platformFilter === pf
-                              ? 'text-teal-700 dark:text-teal-400 underline underline-offset-4'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {pf === 'all' ? t.filterAll : pf}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Compact Queue Cards List */}
-                <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)]">
-                  {loading ? (
-                    <div className="p-3 flex flex-col gap-2.5">
-                      {[1, 2, 3].map((i) => (
-                        <div key={i} className="flex gap-2.5 animate-pulse">
-                          <div className="h-12 w-10 rounded-md bg-[var(--surface-elevated)]" />
-                          <div className="flex-1 flex flex-col gap-1.5 py-0.5">
-                            <div className="h-3 w-3/4 rounded bg-[var(--surface-elevated)]" />
-                            <div className="h-2.5 w-1/2 rounded bg-[var(--surface-elevated)]" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : filteredPosts.length === 0 ? (
-                    <div className="px-4 py-10 text-center">
-                      <div className="text-xs font-medium text-[var(--text-primary)]">
-                        {t.emptyPostsTitle}
-                      </div>
-                      <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                        {t.emptyPostsDesc}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => createNewPost()}
-                        className="mt-3 inline-flex items-center gap-1 rounded-md bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>{t.newPost}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    filteredPosts.map((post) => {
-                      const active = post.id === activePost?.id;
-                      const enabledPlatforms = (['tiktok', 'facebook', 'youtube'] as PlatformId[])
-                        .filter((pid) => post.platforms[pid].enabled)
-                        .map((pid) => (pid === 'tiktok' ? 'TT' : pid === 'facebook' ? 'FB' : 'YT'))
-                        .join('/');
-
-                      return (
-                        <button
-                          key={post.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedPostId(post.id);
-                            setMobileShowDetail(true);
-                          }}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[var(--surface)]'
-                              : 'hover:bg-[var(--surface)]/65'
-                          }`}
-                        >
-                          <div className="h-12 w-10 shrink-0 overflow-hidden rounded-md bg-slate-900">
-                            <MediaThumb item={post.media[0]} className="h-full w-full" />
-                          </div>
-                          <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                            <div
-                              className={`text-[13px] font-semibold truncate ${
-                                active
-                                  ? 'text-teal-700 dark:text-teal-400'
-                                  : 'text-[var(--text-primary)]'
-                              }`}
-                            >
-                              {post.title}
-                            </div>
-                            <div className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] font-mono tabular-nums truncate">
-                              <span className={`font-sans font-medium ${STATUS_DOT_COLOR[post.status]}`}>
-                                {t.statusLabels[post.status]}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>{enabledPlatforms || '—'}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{post.media.length}m</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{formatRelativeTime(post.updatedAt)}</span>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </section>
-
-              {/* RIGHT STUDIO WORKSPACE (Simulation Preview + Inspector Side-by-Side) */}
-              <section
-                className={`${
-                  mobileShowDetail ? 'flex' : 'hidden md:flex'
-                } flex-1 min-w-0 flex-col overflow-hidden bg-[var(--canvas)]`}
-              >
-                {!activePost ? (
-                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-                    <div className="text-base font-semibold text-[var(--text-primary)]">
-                      {t.emptyPostsTitle}
-                    </div>
-                    <p className="mt-2 text-sm text-[var(--text-muted)] max-w-sm">
-                      {t.emptyPostsDesc}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => createNewPost()}
-                      className="mt-5 inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>{t.newPost}</span>
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Studio Post Action Header */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--surface)] px-4 md:px-6 py-3 shrink-0">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                          {activePost.title}
-                        </div>
-                        <div className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
-                          {t.statusLabels[activePost.status]} · {activePost.aspectRatio} ·{' '}
-                          {activePost.media.length} media
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenBubble('post')}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-teal-600/40 bg-teal-600/10 px-2.5 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-600/20 whitespace-nowrap cursor-pointer"
-                        >
-                          <Layers className="h-3.5 w-3.5" />
-                          <span>Bubble</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicatePost(activePost)}
-                          title={t.duplicatePost}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
-                        >
-                          <CopyPlus className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(activePost.id)}
-                          title={t.deletePost}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-red-400 hover:bg-[var(--surface-elevated)] cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Inline Delete Confirmation Bar */}
-                    {confirmDeleteId === activePost.id && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/40 bg-red-500/10 px-4 md:px-6 py-2.5 text-xs shrink-0">
-                        <span className="text-red-700 dark:text-red-300 font-medium">
-                          {t.confirmDelete}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 text-[var(--text-primary)] cursor-pointer"
-                          >
-                            {t.cancel}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeletePost(activePost)}
-                            className="rounded-md bg-red-500 px-3 py-1 font-semibold text-white hover:bg-red-400 cursor-pointer"
-                          >
-                            {t.confirm}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Adaptive Side-by-Side Split: Simulation Post Preview + Post Inspector */}
-                    <div className="flex-1 overflow-y-auto px-4 py-5 md:px-6 lg:px-8">
-                      <div className="mx-auto grid max-w-5xl grid-cols-1 xl:grid-cols-[minmax(300px,350px)_1fr] gap-8 items-start">
-                        <SimulationPostCard
-                          post={activePost}
-                          profile={settings.profile}
-                          t={t}
-                          onChangePlatform={(platform) =>
-                            updatePost(activePost.id, { activePreviewPlatform: platform })
-                          }
-                          onCopy={handleCopy}
-                          onQuickAddMedia={() => mediaInputRef.current?.click()}
-                        />
-
-                        <PostInspector
-                          post={activePost}
-                          t={t}
-                          fileInputRef={mediaInputRef}
-                          onUpdatePost={(patch) => updatePost(activePost.id, patch)}
-                          onAddFiles={(files) => void handleAddFiles(activePost.id, files)}
-                          onDeleteMedia={async (mediaId) => {
-                            const target = activePost.media.find((m) => m.id === mediaId);
-                            if (target?.hasBlob) await deleteMediaBlob(mediaId);
-                            updatePost(activePost.id, {
-                              media: activePost.media.filter((m) => m.id !== mediaId),
-                            });
-                          }}
-                          onMoveMedia={(mediaId, dir) => {
-                            const idx = activePost.media.findIndex((m) => m.id === mediaId);
-                            const nextIdx = idx + dir;
-                            if (idx < 0 || nextIdx < 0 || nextIdx >= activePost.media.length) return;
-                            const arr = [...activePost.media];
-                            const [moved] = arr.splice(idx, 1);
-                            arr.splice(nextIdx, 0, moved);
-                            updatePost(activePost.id, { media: arr });
-                          }}
-                          onSetCover={(mediaId) => {
-                            const idx = activePost.media.findIndex((m) => m.id === mediaId);
-                            if (idx <= 0) return;
-                            const arr = [...activePost.media];
-                            const [moved] = arr.splice(idx, 1);
-                            arr.unshift(moved);
-                            updatePost(activePost.id, { media: arr });
-                            notify(t.coverLabel);
-                          }}
-                          onRenameMedia={(mediaId, label) => {
-                            updatePost(activePost.id, {
-                              media: activePost.media.map((m) =>
-                                m.id === mediaId ? { ...m, label } : m
-                              ),
-                            });
-                          }}
-                          onCopy={handleCopy}
-                          onCopyImage={handleCopyImage}
-                          onShareMedia={handleShareMedia}
-                          onPinOrDownload={handlePinOrDownload}
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-              </section>
-            </div>
-          ) : nav === 'vault' ? (
-            <MediaVaultView
-              posts={posts}
-              t={t}
-              onJumpToPost={(postId) => {
-                setSelectedPostId(postId);
-                setNav('feed');
-                setMobileShowDetail(true);
-              }}
-              onCopyImage={handleCopyImage}
-              onShareMedia={handleShareMedia}
-              onPinOrDownload={handlePinOrDownload}
-            />
-          ) : (
-            <SettingsView
-              settings={settings}
-              posts={posts}
-              t={t}
-              onUpdateSettings={updateSettings}
-              onOpenWebBubble={() => setOverlayMode('bubble')}
-              onExportBackup={handleExportBackup}
-              onImportBackup={handleImportBackup}
-              onRestoreDemo={handleRestoreDemo}
-              onNotify={notify}
-            />
-          )}
-        </main>
-
-        {/* Compact Mobile Bottom Tab Bar (56px) */}
-        <nav
-          aria-label="Mobile navigation"
-          className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 md:hidden h-14 border-t border-[var(--border-hairline)] bg-[var(--surface)]/95 backdrop-blur-md pb-safe"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = nav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setNav(item.id);
-                  setMobileShowDetail(false);
-                }}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                  active ? 'text-teal-600 dark:text-teal-400' : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span className="truncate max-w-[68px]">
-                  {item.id === 'feed'
-                    ? 'Feed'
-                    : item.id === 'ready'
-                    ? 'Ready'
-                    : item.id === 'vault'
-                    ? 'Vault'
-                    : 'Settings'}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+        <ProjectWorkspace
+          project={activeProject}
+          t={t}
+          onAddText={handleAddText}
+          onUpdateText={handleUpdateText}
+          onAddFiles={(files) => void handleAddFiles(files)}
+          onMoveItem={handleMoveItem}
+          onDeleteItem={handleDeleteItem}
+          onRestoreItem={handleRestoreItem}
+          onCopyText={(txt) => void handleCopyText(txt)}
+          onCopyImage={(item) => void handleCopyImage(item)}
+          onShareMedia={(item) => void handleShareMedia(item)}
+          onSaveMedia={(item) => void handleSaveMedia(item)}
+          onCreateProject={handleCreateProject}
+          onNotify={notify}
+        />
       </div>
 
-      {/* Persistent Floating Display over App Overlay Shelf */}
-      <OverlayShelf
-        mode={overlayMode}
-        purpose={overlayPurpose}
+      {/* Minimized Draggable Chat Head Bubble (Web Preview / Fallback) */}
+      {viewMode === 'bubble' && !bubbleClosedInWeb && (
+        <>
+          {isDraggingBubble && (
+            <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[72] flex items-end justify-center pb-10">
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-full border-2 text-white shadow-2xl transition-transform duration-150 ${
+                  overCloseZone
+                    ? 'scale-120 border-red-300 bg-red-600'
+                    : 'scale-100 border-slate-300 bg-slate-800/90'
+                }`}
+              >
+                <X className="h-7 w-7" />
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onPointerDown={handleBubblePointerDown}
+            onPointerMove={handleBubblePointerMove}
+            onPointerUp={handleBubblePointerUp}
+            onPointerCancel={handleBubblePointerUp}
+            aria-label="Open PostDeck Bubble"
+            style={{
+              left: `${bubblePos.x}px`,
+              top: `${bubblePos.y}px`,
+              width: `${BUBBLE_SIZE}px`,
+              height: `${BUBBLE_SIZE}px`,
+              transition: snapping
+                ? 'left 190ms cubic-bezier(0.16, 1, 0.3, 1), top 190ms cubic-bezier(0.16, 1, 0.3, 1)'
+                : 'none',
+            }}
+            className="fixed z-[75] flex items-center justify-center rounded-full border-2 border-teal-200 bg-teal-600 text-lg font-bold text-white shadow-[0_8px_24px_rgba(13,148,136,0.34)] hover:bg-teal-700 cursor-grab active:cursor-grabbing touch-none select-none"
+          >
+            P
+          </button>
+        </>
+      )}
+
+      <SettingsModal
+        open={settingsOpen}
         settings={settings}
-        posts={posts}
-        activePost={activePost}
         t={t}
-        onChangeMode={setOverlayMode}
-        onChangePurpose={setOverlayPurpose}
+        onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
-        onSelectPost={(postId) => {
-          setSelectedPostId(postId);
-        }}
-        onCreateQuickPost={(title) => createNewPost(title)}
-        onCaptureText={handleCaptureText}
-        onAddFiles={(files) => {
-          if (activePost) {
-            void handleAddFiles(activePost.id, files);
-          } else {
-            notify('Create a post first');
-          }
-        }}
-        onExpandFullscreen={() => setOverlayMode('hidden')}
-        onCopy={handleCopy}
-        onCopyImage={handleCopyImage}
-        onShareMedia={handleShareMedia}
-        onPinOrDownload={handlePinOrDownload}
+        onExportBackup={handleExportBackup}
+        onImportBackup={(f) => void handleImportBackup(f)}
         onNotify={notify}
       />
-
       <Toast message={toastMsg} />
     </div>
   );

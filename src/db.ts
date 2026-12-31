@@ -1,22 +1,19 @@
-import { AppSettings, SimulationPost } from './types';
-import { DEFAULT_SETTINGS, createSeedPosts } from './seedData';
+import { AppSettings, Project } from './types';
+import { createSampleProjects, DEFAULT_SETTINGS } from './seedData';
 
-const DB_NAME = 'postdeck_db';
+const DB_NAME = 'postvault_db';
 const DB_VERSION = 1;
-const STORE_POSTS = 'posts';
+const STORE_PROJECTS = 'projects';
 const STORE_BLOBS = 'mediaBlobs';
-const SETTINGS_KEY = 'postdeck_settings_v1';
-
-let dbPromise: Promise<IDBDatabase> | null = null;
+const SETTINGS_KEY = 'postvault_settings_v1';
 
 function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_POSTS)) {
-        db.createObjectStore(STORE_POSTS, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
+        db.createObjectStore(STORE_PROJECTS, { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains(STORE_BLOBS)) {
         db.createObjectStore(STORE_BLOBS);
@@ -25,108 +22,76 @@ function openDb(): Promise<IDBDatabase> {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
-  return dbPromise;
 }
 
-export async function loadAllPosts(): Promise<SimulationPost[]> {
+export function loadSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(settings: AppSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function loadAllProjects(): Promise<Project[]> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_POSTS, 'readonly');
-    const req = tx.objectStore(STORE_POSTS).getAll();
-    req.onsuccess = async () => {
-      const items = (req.result as SimulationPost[]) || [];
-      if (items.length === 0 && !localStorage.getItem('postdeck_initialized_v1')) {
-        const seeded = createSeedPosts();
-        localStorage.setItem('postdeck_initialized_v1', '1');
-        for (const p of seeded) {
-          await savePost(p);
-        }
-        resolve(seeded.sort((a, b) => b.updatedAt - a.updatedAt));
-        return;
-      }
-      resolve(items.sort((a, b) => b.updatedAt - a.updatedAt));
-    };
+  const projects = await new Promise<Project[]>((resolve, reject) => {
+    const tx = db.transaction(STORE_PROJECTS, 'readonly');
+    const req = tx.objectStore(STORE_PROJECTS).getAll();
+    req.onsuccess = () => resolve((req.result as Project[]) || []);
     req.onerror = () => reject(req.error);
   });
+
+  if (projects.length === 0) {
+    const seeded = createSampleProjects();
+    await replaceAllProjects(seeded);
+    return seeded;
+  }
+
+  return projects.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function savePost(post: SimulationPost): Promise<void> {
+export async function saveProject(project: Project): Promise<void> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_POSTS, 'readwrite');
-    tx.objectStore(STORE_POSTS).put(post);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+    tx.objectStore(STORE_PROJECTS).put(project);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function deletePostById(post: SimulationPost): Promise<void> {
+export async function deleteProjectById(project: Project): Promise<void> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE_POSTS, STORE_BLOBS], 'readwrite');
-    tx.objectStore(STORE_POSTS).delete(post.id);
+  const blobIds = project.items.filter((i) => i.hasBlob).map((i) => i.id);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORE_PROJECTS, STORE_BLOBS], 'readwrite');
+    tx.objectStore(STORE_PROJECTS).delete(project.id);
     const blobStore = tx.objectStore(STORE_BLOBS);
-    for (const m of post.media) {
-      if (m.hasBlob) blobStore.delete(m.id);
+    for (const bid of blobIds) {
+      blobStore.delete(bid);
     }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function putMediaBlob(mediaId: string, blob: Blob): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_BLOBS, 'readwrite');
-    tx.objectStore(STORE_BLOBS).put(blob, mediaId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function getMediaBlob(mediaId: string): Promise<Blob | null> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_BLOBS, 'readonly');
-    const req = tx.objectStore(STORE_BLOBS).get(mediaId);
-    req.onsuccess = () => resolve((req.result as Blob) || null);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-export async function deleteMediaBlob(mediaId: string): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_BLOBS, 'readwrite');
-    tx.objectStore(STORE_BLOBS).delete(mediaId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function restoreSeedSamples(): Promise<SimulationPost[]> {
+export async function replaceAllProjects(projects: Project[]): Promise<void> {
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_POSTS, 'readwrite');
-    tx.objectStore(STORE_POSTS).clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  const seeded = createSeedPosts();
-  for (const p of seeded) {
-    await savePost(p);
-  }
-  localStorage.setItem('postdeck_initialized_v1', '1');
-  return seeded.sort((a, b) => b.updatedAt - a.updatedAt);
-}
-
-export async function replaceAllPosts(posts: SimulationPost[]): Promise<void> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_POSTS, 'readwrite');
-    const store = tx.objectStore(STORE_POSTS);
+    const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+    const store = tx.objectStore(STORE_PROJECTS);
     store.clear();
-    for (const p of posts) {
+    for (const p of projects) {
       store.put(p);
     }
     tx.oncomplete = () => resolve();
@@ -134,24 +99,32 @@ export async function replaceAllPosts(posts: SimulationPost[]): Promise<void> {
   });
 }
 
-export function loadSettings(): AppSettings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      profile: {
-        ...DEFAULT_SETTINGS.profile,
-        ...(parsed.profile || {}),
-      },
-    };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
+export async function putMediaBlob(itemId: string, blob: Blob): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_BLOBS, 'readwrite');
+    tx.objectStore(STORE_BLOBS).put(blob, itemId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
-export function saveSettings(settings: AppSettings): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+export async function getMediaBlob(itemId: string): Promise<Blob | null> {
+  const db = await openDb();
+  return await new Promise<Blob | null>((resolve, reject) => {
+    const tx = db.transaction(STORE_BLOBS, 'readonly');
+    const req = tx.objectStore(STORE_BLOBS).get(itemId);
+    req.onsuccess = () => resolve((req.result as Blob) || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function deleteMediaBlob(itemId: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_BLOBS, 'readwrite');
+    tx.objectStore(STORE_BLOBS).delete(itemId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }

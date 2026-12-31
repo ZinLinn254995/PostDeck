@@ -1,324 +1,169 @@
-import { LangCode, PostStatus, CaptureSlot } from './types';
+import { LangCode } from './types';
 
 export interface Translations {
   appName: string;
-  navFeed: string;
-  navReady: string;
-  navVault: string;
-  navApk: string;
-  navSettings: string;
-  overlayOpen: string;
-  overlayShelf: string;
-  newPost: string;
-  searchPlaceholder: string;
-  allStatuses: string;
-  statusDrafts: string;
-  statusLabels: Record<PostStatus, string>;
-  filterAll: string;
-  tabPostKit: string;
-  tabScriptPrompts: string;
-  tabMedia: string;
-  tabChecklist: string;
-  slotLabels: Record<CaptureSlot, string>;
-  modeSave: string;
-  modePost: string;
-  pasteFromClipboard: string;
-  saveToPost: string;
-  copyText: string;
-  copied: string;
-  copyImage: string;
-  shareMedia: string;
-  pinTopOrDownload: string;
-  pinTopLabel: string;
-  downloadLabel: string;
-  safeZone: string;
-  seeMore: string;
-  seeLess: string;
-  firstCommentLabel: string;
-  uploadMediaHint: string;
-  addMedia: string;
-  addPrompt: string;
-  imagePrompt: string;
-  videoPrompt: string;
-  markReady: string;
-  markPosted: string;
-  deletePost: string;
-  confirmDelete: string;
+  projects: string;
+  newProject: string;
+  projectNamePlaceholder: string;
+  create: string;
+  rename: string;
+  save: string;
   cancel: string;
-  confirm: string;
-  duplicatePost: string;
-  emptyPostsTitle: string;
-  emptyPostsDesc: string;
-  emptyMediaTitle: string;
-  emptyMediaDesc: string;
-  backToQueue: string;
-  setCover: string;
-  coverLabel: string;
-  voiceoverNotes: string;
-  targetPlatforms: string;
-  postedCheck: string;
-  addCheckItem: string;
-  activePostLabel: string;
-  switchPost: string;
-  dropMediaOverlay: string;
-  overlayOpacity: string;
-  dockLeft: string;
-  dockRight: string;
-  collapseToEdge: string;
-  launchNativeOverlay: string;
-  nativeOverlayNote: string;
-  webOverlayHint: string;
-  settingsAppearance: string;
-  settingsThemeDark: string;
-  settingsThemeLight: string;
-  settingsLanguage: string;
-  settingsProfile: string;
-  settingsCreatorName: string;
-  settingsCreatorHandle: string;
-  settingsBackup: string;
-  exportBackup: string;
-  importBackup: string;
-  resetDemo: string;
-  storageUsed: string;
-  apkTitle: string;
-  apkSubtitle: string;
-  apkStep1Title: string;
-  apkStep1Desc: string;
-  apkStep2Title: string;
-  apkStep2Desc: string;
-  apkStep3Title: string;
-  apkStep3Desc: string;
-  noPreviewMedia: string;
-  dragHint: string;
-  quickCreateTitle: string;
-  createBtn: string;
+  delete: string;
+  confirmDeleteProject: string;
+  switchProject: string;
+  done: string;
+  notePlaceholder: string;
+  paste: string;
+  addNote: string;
+  addMedia: string;
+  dropHint: string;
+  copy: string;
+  copied: string;
+  replace: string;
+  replaced: string;
+  edit: string;
+  undo: string;
+  share: string;
+  saveToGallery: string;
+  expandFull: string;
+  toBubble: string;
+  settings: string;
+  appearance: string;
+  light: string;
+  dark: string;
+  language: string;
+  overlayPermission: string;
+  openOverlaySettings: string;
+  openAppSettings: string;
+  overlayGranted: string;
+  overlayNeeded: string;
+  overlayPreviewNote: string;
+  backup: string;
+  exportJson: string;
+  importJson: string;
+  emptyProjectsTitle: string;
+  emptyProjectsDesc: string;
+  emptyItemsDesc: string;
+  clipboardEmpty: string;
+  moveUp: string;
+  moveDown: string;
+  itemDeleted: string;
+  close: string;
+  minimize: string;
 }
 
 const my: Translations = {
   appName: 'PostDeck',
-  navFeed: 'Simulation Feed',
-  navReady: 'Ready to Post',
-  navVault: 'Media Vault',
-  navApk: 'APK & Overlay',
-  navSettings: 'Settings',
-  overlayOpen: 'Overlay Shelf',
-  overlayShelf: 'Overlay Shelf',
-  newPost: 'Post အသစ်',
-  searchPlaceholder: 'Title, script, hashtag ရှာရန်...',
-  allStatuses: 'အားလုံး',
-  statusDrafts: 'Draft',
-  statusLabels: {
-    idea: 'Idea',
-    scripting: 'Scripting',
-    generating: 'Generating',
-    editing: 'Editing',
-    ready: 'Ready',
-    posted: 'Posted',
-  },
-  filterAll: 'All',
-  tabPostKit: 'Post Kit',
-  tabScriptPrompts: 'Script & Prompts',
-  tabMedia: 'Media',
-  tabChecklist: 'Checklist',
-  slotLabels: {
-    title: 'Title',
-    hook: 'Hook (အဖွင့်စာ)',
-    caption: 'Caption',
-    hashtags: 'Hashtags',
-    firstComment: 'First Comment',
-    script: 'Script',
-    imagePrompt: 'Image Prompt',
-    videoPrompt: 'Video Prompt',
-  },
-  modeSave: 'SAVE',
-  modePost: 'POST',
-  pasteFromClipboard: 'Clipboard ကူးထည့်',
-  saveToPost: 'Post ထဲသိမ်းမယ်',
-  copyText: 'Copy',
-  copied: 'ကူးပြီး',
-  copyImage: 'Copy ပုံ',
-  shareMedia: 'Share',
-  pinTopOrDownload: 'Save / Top',
-  pinTopLabel: 'Top #1',
-  downloadLabel: 'Save',
-  safeZone: 'Safe Zone',
-  seeMore: 'See more',
-  seeLess: 'Less',
-  firstCommentLabel: 'Pinned / First Comment',
-  uploadMediaHint: 'ပုံ သို့မဟုတ် Video များကို ဒီနေရာသို့ ဆွဲထည့်ပါ သို့မဟုတ် နှိပ်ပြီး ရွေးပါ',
-  addMedia: 'ပုံ / Video ထည့်',
-  addPrompt: 'Prompt အသစ်ထည့်',
-  imagePrompt: 'Image Prompt',
-  videoPrompt: 'Video Prompt',
-  markReady: 'Ready မှတ်မယ်',
-  markPosted: 'Posted မှတ်မယ်',
-  deletePost: 'ဖျက်မယ်',
-  confirmDelete: 'ဒီ Simulation Post ကို ဖျက်မှာ သေချာလား?',
+  projects: 'Projects',
+  newProject: 'Project အသစ်',
+  projectNamePlaceholder: 'Project နာမည်...',
+  create: 'ဖန်တီးမယ်',
+  rename: 'နာမည်ပြောင်း',
+  save: 'သိမ်းမယ်',
   cancel: 'မလုပ်တော့ပါ',
-  confirm: 'ဖျက်မယ်',
-  duplicatePost: 'Duplicate',
-  emptyPostsTitle: 'Simulation Post မရှိသေးပါ',
-  emptyPostsDesc: 'Overlay Shelf (SAVE) သို့မဟုတ် Post အသစ်ခလုတ်ကို နှိပ်ပြီး စာ/ပုံ/Video စုဆောင်းပါ။',
-  emptyMediaTitle: 'Media Vault ထဲ ပုံ/Video မရှိသေးပါ',
-  emptyMediaDesc: 'Simulation Post တစ်ခုထဲမှာ ပုံ/Video upload လုပ်ရင် ဒီနေရာမှာ တစုတစည်း ပေါ်လာမယ်။',
-  backToQueue: 'စာရင်းသို့',
-  setCover: 'Cover ထား',
-  coverLabel: 'Cover',
-  voiceoverNotes: 'Voiceover / Editing မှတ်စု',
-  targetPlatforms: 'တင်မည့် Platform များ',
-  postedCheck: 'တင်ပြီးပြီ',
-  addCheckItem: 'Checklist ထပ်ထည့်...',
-  activePostLabel: 'Active Post',
-  switchPost: 'ပြောင်းမယ်',
-  dropMediaOverlay: 'ပုံ/Video ဒီထဲဆွဲချ သို့မဟုတ် နှိပ်ထည့်',
-  overlayOpacity: 'Opacity',
-  dockLeft: 'ဘယ်ကပ်',
-  dockRight: 'ညာကပ်',
-  collapseToEdge: 'ဘေးသို့ကပ်ထား',
-  launchNativeOverlay: 'Android Floating Overlay ဖွင့်မယ်',
-  nativeOverlayNote: 'APK ထဲကနေ Display over other apps ခွင့်ပြုထားရင် AI / TikTok / FB အပေါ်မှာ အမြဲပေါ်နေမယ်။',
-  webOverlayHint: 'Tablet/Desktop မှာ Tile တွေကို Drag & Drop ဆွဲထည့် သို့မဟုတ် 1-Tap Copy လုပ်သုံးနိုင်ပါတယ်။',
-  settingsAppearance: 'အပြင်အဆင်',
-  settingsThemeDark: 'Dark Studio',
-  settingsThemeLight: 'Light',
-  settingsLanguage: 'ဘာသာစကား',
-  settingsProfile: 'Creator Page အချက်အလက်',
-  settingsCreatorName: 'Page / Channel နာမည်',
-  settingsCreatorHandle: 'Handle (@username)',
-  settingsBackup: 'Backup & Data',
-  exportBackup: 'JSON Backup ထုတ်မယ်',
-  importBackup: 'Backup ပြန်သွင်းမယ်',
-  resetDemo: 'Sample Data ပြန်တင်',
-  storageUsed: 'သိမ်းထားသော Media',
-  apkTitle: 'GitHub Actions APK & Native Overlay',
-  apkSubtitle: 'ဒီ Project ကို GitHub ပေါ် Push လိုက်တာနဲ့ Android APK အလိုအလျောက် Build ပြီး Download ဆွဲ Install တင်နိုင်ပါတယ်။',
-  apkStep1Title: '01. GitHub Repository သို့ Push လုပ်ပါ',
-  apkStep1Desc: 'ဒီ Project ထဲမှာ /android-app (Kotlin + OverlayShelfService) နဲ့ .github/workflows/build-apk.yml အသင့်ပါပြီးသားဖြစ်ပါတယ်။',
-  apkStep2Title: '02. GitHub Actions → Artifacts မှ APK ဒေါင်းပါ',
-  apkStep2Desc: 'main branch ကို Push လိုက်တိုင်း Actions က Web Studio ကို compile လုပ်ပြီး Gradle နဲ့ PostDeck-debug.apk ထုတ်ပေးပါမယ်။',
-  apkStep3Title: '03. ဖုန်း/Tablet မှာ Display over other apps ဖွင့်ပါ',
-  apkStep3Desc: 'APK Install ပြီးရင် Settings > Display over other apps ခွင့်ပြုလိုက်တာနဲ့ AI apps / TikTok / FB / YT အပေါ်ကနေ SAVE ⇄ POST သုံးလို့ရပါပြီ။',
-  noPreviewMedia: 'ပုံ သို့မဟုတ် Video ထည့်ရန်',
-  dragHint: '1-Tap Copy · Drag to paste',
-  quickCreateTitle: 'Quick Post နာမည်...',
-  createBtn: 'ဖန်တီးမယ်',
+  delete: 'ဖျက်မယ်',
+  confirmDeleteProject: 'ဒီ Project နဲ့ အထဲက မှတ်ထားတာအားလုံး ဖျက်မှာ သေချာလား?',
+  switchProject: 'ပြောင်းမယ်',
+  done: 'ပြီးပြီ',
+  notePlaceholder: 'မှတ်ချင်တဲ့စာ ရိုက်ထည့်ပါ သို့မဟုတ် Paste နှိပ်ပါ...',
+  paste: 'Paste',
+  addNote: 'Text ထည့်မယ်',
+  addMedia: 'ပုံ / Video ထည့်',
+  dropHint: 'ပုံ/Video ကို ဒီထဲဆွဲထည့်လို့လည်းရပါတယ်',
+  copy: 'Copy',
+  copied: 'ကူးပြီး',
+  replace: 'Replace',
+  replaced: 'အစားထိုးပြီး',
+  edit: 'ပြင်မယ်',
+  undo: 'ပြန်ယူ',
+  share: 'Share',
+  saveToGallery: 'သိမ်းမယ်',
+  expandFull: 'Fullscreen ချဲ့မယ်',
+  toBubble: 'Bubble',
+  settings: 'Settings',
+  appearance: 'အပြင်အဆင်',
+  light: 'Light',
+  dark: 'Dark',
+  language: 'ဘာသာစကား',
+  overlayPermission: 'Display over other apps',
+  openOverlaySettings: 'Overlay Permission ဖွင့်မယ်',
+  openAppSettings: 'App Permission Settings',
+  overlayGranted: 'ခွင့်ပြုပြီး',
+  overlayNeeded: 'ခွင့်ပြုချက်လိုအပ်',
+  overlayPreviewNote: 'APK ထဲမှာ Display over other apps ခွင့်ပြုထားရင် App ဖွင့်တာနဲ့ ဒီ Bubble Dialog အတိုင်း အခြား app အပေါ်မှာ တိုက်ရိုက်ပေါ်ပါမယ်။',
+  backup: 'Backup',
+  exportJson: 'Export JSON',
+  importJson: 'Import JSON',
+  emptyProjectsTitle: 'Project မရှိသေးပါ',
+  emptyProjectsDesc: 'Project အသစ်တစ်ခု ဖန်တီးပြီး Text, ပုံ နဲ့ Video တွေကို တစုတစည်း မှတ်ထားနိုင်ပါတယ်။',
+  emptyItemsDesc: 'အပေါ်ကနေ စာရိုက်ထည့်ပါ သို့မဟုတ် ပုံ / Video ထည့်ပါ။',
+  clipboardEmpty: 'Clipboard ထဲမှာ စာမရှိပါ',
+  moveUp: 'အပေါ်တင်',
+  moveDown: 'အောက်ချ',
+  itemDeleted: 'ဖျက်လိုက်ပါပြီ',
+  close: 'ပိတ်မယ်',
+  minimize: 'Bubble သို့ခေါက်',
 };
 
 const en: Translations = {
   appName: 'PostDeck',
-  navFeed: 'Simulation Feed',
-  navReady: 'Ready to Post',
-  navVault: 'Media Vault',
-  navApk: 'APK & Overlay',
-  navSettings: 'Settings',
-  overlayOpen: 'Overlay Shelf',
-  overlayShelf: 'Overlay Shelf',
-  newPost: 'New Post',
-  searchPlaceholder: 'Search titles, scripts, hashtags...',
-  allStatuses: 'All',
-  statusDrafts: 'Drafts',
-  statusLabels: {
-    idea: 'Idea',
-    scripting: 'Scripting',
-    generating: 'Generating',
-    editing: 'Editing',
-    ready: 'Ready',
-    posted: 'Posted',
-  },
-  filterAll: 'All',
-  tabPostKit: 'Post Kit',
-  tabScriptPrompts: 'Script & Prompts',
-  tabMedia: 'Media',
-  tabChecklist: 'Checklist',
-  slotLabels: {
-    title: 'Title',
-    hook: 'Hook',
-    caption: 'Caption',
-    hashtags: 'Hashtags',
-    firstComment: 'First Comment',
-    script: 'Script',
-    imagePrompt: 'Image Prompt',
-    videoPrompt: 'Video Prompt',
-  },
-  modeSave: 'SAVE',
-  modePost: 'POST',
-  pasteFromClipboard: 'Paste Clipboard',
-  saveToPost: 'Save to Post',
-  copyText: 'Copy',
-  copied: 'Copied',
-  copyImage: 'Copy Img',
-  shareMedia: 'Share',
-  pinTopOrDownload: 'Save / Top',
-  pinTopLabel: 'Top #1',
-  downloadLabel: 'Save',
-  safeZone: 'Safe Zone',
-  seeMore: 'See more',
-  seeLess: 'Less',
-  firstCommentLabel: 'Pinned / First Comment',
-  uploadMediaHint: 'Drop images or videos here, or tap to browse files',
-  addMedia: 'Add Media',
-  addPrompt: 'Add Prompt',
-  imagePrompt: 'Image Prompt',
-  videoPrompt: 'Video Prompt',
-  markReady: 'Mark Ready',
-  markPosted: 'Mark Posted',
-  deletePost: 'Delete',
-  confirmDelete: 'Delete this Simulation Post and its attached media?',
+  projects: 'Projects',
+  newProject: 'New Project',
+  projectNamePlaceholder: 'Project name...',
+  create: 'Create',
+  rename: 'Rename',
+  save: 'Save',
   cancel: 'Cancel',
-  confirm: 'Delete',
-  duplicatePost: 'Duplicate',
-  emptyPostsTitle: 'No Simulation Posts yet',
-  emptyPostsDesc: 'Use the Overlay Shelf (SAVE) or tap New Post to gather scripts, prompts, images, and videos.',
-  emptyMediaTitle: 'No media in your vault yet',
-  emptyMediaDesc: 'Images and videos added to any Simulation Post appear here together.',
-  backToQueue: 'Back to Queue',
-  setCover: 'Set Cover',
-  coverLabel: 'Cover',
-  voiceoverNotes: 'Voiceover & Editing Notes',
-  targetPlatforms: 'Target Platforms',
-  postedCheck: 'Posted',
-  addCheckItem: 'Add checklist item...',
-  activePostLabel: 'Active Post',
-  switchPost: 'Switch',
-  dropMediaOverlay: 'Drop image/video here or tap',
-  overlayOpacity: 'Opacity',
-  dockLeft: 'Dock Left',
-  dockRight: 'Dock Right',
-  collapseToEdge: 'Collapse to edge',
-  launchNativeOverlay: 'Open Android Floating Overlay',
-  nativeOverlayNote: 'Grant Display over other apps inside the APK to keep this shelf floating above AI, TikTok, Facebook, and YouTube.',
-  webOverlayHint: 'On tablet or desktop, drag tiles directly into text fields or use 1-tap copy.',
-  settingsAppearance: 'Appearance',
-  settingsThemeDark: 'Dark Studio',
-  settingsThemeLight: 'Light',
-  settingsLanguage: 'Language',
-  settingsProfile: 'Creator Page Profile',
-  settingsCreatorName: 'Page / Channel Name',
-  settingsCreatorHandle: 'Handle (@username)',
-  settingsBackup: 'Backup & Data',
-  exportBackup: 'Export JSON Backup',
-  importBackup: 'Import Backup',
-  resetDemo: 'Restore Samples',
-  storageUsed: 'Stored Media Size',
-  apkTitle: 'GitHub Actions APK & Native Overlay',
-  apkSubtitle: 'Push this repository to GitHub to automatically build an installable Android APK with the native Overlay Shelf.',
-  apkStep1Title: '01. Push to your GitHub repository',
-  apkStep1Desc: 'Includes /android-app (Kotlin + OverlayShelfService + Share receiver) and .github/workflows/build-apk.yml.',
-  apkStep2Title: '02. Download APK from Actions Artifacts',
-  apkStep2Desc: 'Every push to main compiles the web studio and builds PostDeck-debug.apk via Gradle.',
-  apkStep3Title: '03. Enable Display over other apps',
-  apkStep3Desc: 'After installing on phone or tablet, grant overlay permission to float SAVE / POST above AI and social apps.',
-  noPreviewMedia: 'Add an image or video',
-  dragHint: '1-Tap Copy · Drag to paste',
-  quickCreateTitle: 'Quick post title...',
-  createBtn: 'Create',
+  delete: 'Delete',
+  confirmDeleteProject: 'Delete this project and everything inside it?',
+  switchProject: 'Switch',
+  done: 'Done',
+  notePlaceholder: 'Type a note or tap Paste from clipboard...',
+  paste: 'Paste',
+  addNote: 'Add Text',
+  addMedia: 'Add Image / Video',
+  dropHint: 'Or drag & drop images/videos here',
+  copy: 'Copy',
+  copied: 'Copied',
+  replace: 'Replace',
+  replaced: 'Replaced',
+  edit: 'Edit',
+  undo: 'Undo',
+  share: 'Share',
+  saveToGallery: 'Save',
+  expandFull: 'Fullscreen',
+  toBubble: 'Bubble',
+  settings: 'Settings',
+  appearance: 'Appearance',
+  light: 'Light',
+  dark: 'Dark',
+  language: 'Language',
+  overlayPermission: 'Display over other apps',
+  openOverlaySettings: 'Open Overlay Settings',
+  openAppSettings: 'App Permission Settings',
+  overlayGranted: 'Allowed',
+  overlayNeeded: 'Permission Needed',
+  overlayPreviewNote: 'Inside the Android APK, granting Display over other apps opens this exact React Dialog directly over other apps.',
+  backup: 'Backup',
+  exportJson: 'Export JSON',
+  importJson: 'Import JSON',
+  emptyProjectsTitle: 'No projects yet',
+  emptyProjectsDesc: 'Create a project to keep your text notes, images, and videos together.',
+  emptyItemsDesc: 'Add a text note or upload an image/video above.',
+  clipboardEmpty: 'Clipboard is empty',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  itemDeleted: 'Item deleted',
+  close: 'Close',
+  minimize: 'Minimize to Bubble',
 };
 
 export function getTranslations(lang: LangCode): Translations {
   return lang === 'my' ? my : en;
 }
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes?: number): string {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -326,12 +171,12 @@ export function formatBytes(bytes: number): string {
 
 export function formatRelativeTime(timestamp: number): string {
   const diffSec = Math.floor((Date.now() - timestamp) / 1000);
-  if (diffSec < 60) return 'just now';
+  if (diffSec < 60) return 'now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return `${diffMin}m`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return `${diffHr}h`;
   const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
+  if (diffDays < 30) return `${diffDays}d`;
   return new Date(timestamp).toLocaleDateString();
 }

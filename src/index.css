@@ -41,6 +41,12 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
+html.overlay-host,
+html.overlay-host body,
+html.overlay-host #root {
+  background-color: transparent !important;
+}
+
 /* Generous vertical clearance so Myanmar stacked glyphs (ျ ြ ွ ှ ု ူ ိ ီ) never clip top or bottom */
 [lang="my"] {
   line-height: 1.78;
