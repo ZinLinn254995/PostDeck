@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PostDeck" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">#0E0F12</item>
-        <item name="android:statusBarColor">#0E0F12</item>
-        <item name="android:navigationBarColor">#0E0F12</item>
+    <style name="Theme.PostDeck" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F6F8</item>
+        <item name="android:statusBarColor">#F5F6F8</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

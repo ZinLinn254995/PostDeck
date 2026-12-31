@@ -109,7 +109,7 @@ export function MediaVaultView({
                   <button
                     type="button"
                     onClick={() => onJumpToPost(post.id)}
-                    className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-amber-400 truncate max-w-full cursor-pointer"
+                    className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-teal-600 dark:hover:text-teal-400 truncate max-w-full cursor-pointer"
                   >
                     <span className="truncate">{post.title}</span>
                     <ArrowUpRight className="h-3 w-3 shrink-0" />

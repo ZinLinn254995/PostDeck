@@ -103,7 +103,7 @@ export function SimulationPostCard({
           onClick={() => setShowSafeZone((v) => !v)}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             showSafeZone
-              ? 'border-amber-500/60 bg-amber-500/15 text-amber-400'
+              ? 'border-teal-600/50 bg-teal-600/10 text-teal-700 dark:text-teal-300'
               : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -145,7 +145,7 @@ export function SimulationPostCard({
                   <button
                     type="button"
                     onClick={() => setExpandedCaption((v) => !v)}
-                    className="ml-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-amber-400 cursor-pointer"
+                    className="ml-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-teal-600 dark:hover:text-teal-400 cursor-pointer"
                   >
                     {expandedCaption ? t.seeLess : t.seeMore}
                   </button>
@@ -157,7 +157,7 @@ export function SimulationPostCard({
               </p>
             )}
             {post.hashtags.trim() && (
-              <p className="mt-1.5 text-xs text-amber-500/90 break-words">
+              <p className="mt-1.5 text-xs text-teal-700 dark:text-teal-400 break-words">
                 {post.hashtags}
               </p>
             )}
@@ -183,7 +183,7 @@ export function SimulationPostCard({
               <button
                 type="button"
                 onClick={onQuickAddMedia}
-                className="absolute inset-x-0 bottom-5 mx-auto flex w-fit items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-amber-400 transition-colors cursor-pointer"
+                className="absolute inset-x-0 bottom-5 mx-auto flex w-fit items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 transition-colors cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>{t.addMedia}</span>
@@ -213,8 +213,8 @@ export function SimulationPostCard({
               </>
             )}
             {showSafeZone && (
-              <div className="pointer-events-none absolute inset-4 rounded border border-dashed border-amber-400/80 bg-amber-400/5">
-                <span className="m-2 inline-block rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              <div className="pointer-events-none absolute inset-4 rounded border border-dashed border-teal-400/80 bg-teal-400/10">
+                <span className="m-2 inline-block rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-teal-200">
                   Feed Crop Guide
                 </span>
               </div>
@@ -251,7 +251,7 @@ export function SimulationPostCard({
             <button
               type="button"
               onClick={onQuickAddMedia}
-              className="absolute inset-x-0 top-[56%] mx-auto flex w-fit items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition-colors cursor-pointer"
+              className="absolute inset-x-0 top-[56%] mx-auto flex w-fit items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 transition-colors cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>{t.addMedia}</span>
@@ -321,7 +321,7 @@ export function SimulationPostCard({
             <div className="text-xs font-semibold tracking-wide">
               {platform === 'tiktok' ? profile.handle : profile.name}
             </div>
-            <p className="mt-1 text-[12px] leading-snug text-white/95 whitespace-pre-line">
+            <p className="mt-1 text-[12px] leading-relaxed text-white/95 whitespace-pre-line">
               {platform === 'youtube' && post.platforms.youtube.customTitle
                 ? post.platforms.youtube.customTitle
                 : truncatedCaption || 'Caption preview...'}
@@ -329,14 +329,14 @@ export function SimulationPostCard({
                 <button
                   type="button"
                   onClick={() => setExpandedCaption((v) => !v)}
-                  className="ml-1 font-semibold text-white/80 hover:text-amber-300 cursor-pointer"
+                  className="ml-1 font-semibold text-white/80 hover:text-teal-200 cursor-pointer"
                 >
                   {expandedCaption ? t.seeLess : t.seeMore}
                 </button>
               )}
             </p>
             {post.hashtags.trim() && (
-              <p className="mt-1 text-[11px] text-amber-300/95 truncate">
+              <p className="mt-1 text-[11px] text-teal-200 truncate">
                 {post.hashtags}
               </p>
             )}
@@ -345,8 +345,8 @@ export function SimulationPostCard({
           {/* Safe zone overlay */}
           {showSafeZone && (
             <div className="pointer-events-none absolute inset-0">
-              <div className="absolute inset-x-3 top-14 bottom-32 right-14 rounded border border-dashed border-amber-400/90 bg-amber-400/5">
-                <span className="m-1.5 inline-block rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              <div className="absolute inset-x-3 top-14 bottom-32 right-14 rounded border border-dashed border-teal-400/90 bg-teal-400/10">
+                <span className="m-1.5 inline-block rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-teal-200">
                   Safe Zone · Keep text inside
                 </span>
               </div>

@@ -7,7 +7,7 @@ export const DESK_ASSET = '/src/assets/images/reel_desk_minimal_1798709941086.jp
 export const TEA_STALL_ASSET = '/src/assets/images/post_street_neon_1798709940689.jpg';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
+  theme: 'light',
   lang: 'my',
   overlaySide: 'right',
   overlayOpacity: 0.94,

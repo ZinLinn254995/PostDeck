@@ -61,10 +61,6 @@ const CAPTURE_SLOTS: CaptureSlot[] = [
 const BUBBLE_SIZE = 56;
 const EDGE_MARGIN = 12;
 
-/**
- * Web preview counterpart of the single native Android Bubble (OverlayShelfService).
- * Inside the Android APK this returns null so there is NEVER a duplicate second bubble.
- */
 export function OverlayShelf({
   mode,
   purpose,
@@ -130,7 +126,6 @@ export function OverlayShelf({
     return () => window.removeEventListener('resize', onResize);
   }, [settings.overlaySide]);
 
-  // Inside the Android APK, the single native system Bubble handles everything!
   if (isRunningInAndroidApk()) return null;
   if (mode === 'hidden') return null;
 
@@ -215,7 +210,7 @@ export function OverlayShelf({
               className={`flex h-16 w-16 items-center justify-center rounded-full border-2 text-white shadow-2xl transition-transform duration-150 ${
                 overCloseZone
                   ? 'scale-120 border-red-300 bg-red-600'
-                  : 'scale-100 border-zinc-400 bg-[#1a1d24]/90'
+                  : 'scale-100 border-slate-300 bg-slate-800/90'
               }`}
             >
               <X className="h-7 w-7" />
@@ -240,10 +235,10 @@ export function OverlayShelf({
               ? 'left 190ms cubic-bezier(0.16, 1, 0.3, 1), top 190ms cubic-bezier(0.16, 1, 0.3, 1)'
               : 'none',
           }}
-          className="fixed z-[75] flex flex-col items-center justify-center rounded-full border-2 border-amber-200 bg-amber-500 text-[#0e0f12] shadow-[0_10px_28px_rgba(0,0,0,0.48)] hover:bg-amber-400 cursor-grab active:cursor-grabbing touch-none select-none"
+          className="fixed z-[75] flex flex-col items-center justify-center rounded-full border-2 border-teal-200 bg-teal-600 text-white shadow-[0_8px_24px_rgba(13,148,136,0.34)] hover:bg-teal-700 cursor-grab active:cursor-grabbing touch-none select-none"
         >
           <span className="text-lg font-bold leading-none">P</span>
-          <span className="text-[8px] font-mono font-semibold leading-none tracking-tight mt-0.5">
+          <span className="text-[8px] font-mono font-semibold leading-none tracking-tight mt-0.5 text-teal-100">
             {purpose === 'save' ? 'SAVE' : 'POST'}
           </span>
         </button>
@@ -298,7 +293,7 @@ export function OverlayShelf({
       aria-modal="true"
       aria-label="PostDeck Bubble Dialog"
       onClick={() => onChangeMode('bubble')}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-3 sm:p-5 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/45 dark:bg-black/70 p-3 sm:p-5 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -308,7 +303,7 @@ export function OverlayShelf({
         }}
         onDragLeave={() => setIsDroppingFiles(false)}
         onDrop={handleDropFiles}
-        className="flex h-[min(86vh,820px)] w-[min(94vw,820px)] flex-col overflow-hidden rounded-2xl border border-[#2f3442] bg-[#14161c] text-[#f2f3f5] shadow-2xl"
+        className="flex h-[min(86vh,820px)] w-[min(94vw,820px)] flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-primary)] shadow-2xl"
       >
         <input
           ref={fileRef}
@@ -324,8 +319,8 @@ export function OverlayShelf({
           }}
         />
 
-        {/* Header: Active Post Switcher + Minimize to Bubble */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#252933] px-4 sm:px-6 py-3.5 shrink-0">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 sm:px-6 py-3 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -333,20 +328,20 @@ export function OverlayShelf({
             }
             className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-500 font-bold text-sm text-[#0e0f12]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-600 font-bold text-sm text-white">
               P
             </span>
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-amber-400">
+              <div className="text-[11px] font-medium text-teal-700 dark:text-teal-400">
                 {mode === 'switcher'
                   ? 'Tap a post or create new'
                   : `${t.activePostLabel} · ${posts.length}`}
               </div>
-              <div className="text-sm sm:text-base font-semibold text-white truncate">
+              <div className="text-sm sm:text-base font-semibold text-[var(--text-primary)] truncate">
                 {activePost ? activePost.title : t.emptyPostsTitle}
               </div>
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-[#323643] bg-[#1c1f27] px-2.5 py-1 text-xs font-medium text-amber-400 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-teal-700 dark:text-teal-400 shrink-0">
               <ArrowLeftRight className="h-3 w-3" />
               <span>{mode === 'switcher' ? 'Done' : t.switchPost}</span>
             </span>
@@ -356,13 +351,13 @@ export function OverlayShelf({
             type="button"
             onClick={() => onChangeMode('bubble')}
             aria-label="Minimize to bubble"
-            className="rounded-lg border border-[#323643] bg-[#1c1f27] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-[#252934] whitespace-nowrap cursor-pointer"
+            className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:opacity-85 whitespace-nowrap cursor-pointer"
           >
             —
           </button>
         </div>
 
-        {/* Switcher View (Create New Post + Switch Existing Posts) */}
+        {/* Switcher View */}
         {mode === 'switcher' ? (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-3">
             <form
@@ -374,18 +369,18 @@ export function OverlayShelf({
                 setQuickTitle('');
                 onChangeMode('dialog');
               }}
-              className="flex items-center gap-2 pb-3 border-b border-[#252933]"
+              className="flex items-center gap-2 pb-3 border-b border-[var(--border-hairline)]"
             >
               <input
                 value={quickTitle}
                 onChange={(e) => setQuickTitle(e.target.value)}
                 placeholder={t.quickCreateTitle}
-                className="h-11 flex-1 min-w-0 rounded-xl border border-[#2d323e] bg-[#0f1115] px-3.5 text-sm text-white focus:outline-none focus:border-amber-500"
+                className="min-h-[44px] flex-1 min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
               />
               <button
                 type="submit"
                 disabled={!quickTitle.trim()}
-                className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-semibold text-black hover:bg-amber-400 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-40 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>{t.createBtn}</span>
@@ -405,18 +400,18 @@ export function OverlayShelf({
                     }}
                     className={`flex items-center gap-3 rounded-xl p-2.5 text-left transition-colors cursor-pointer ${
                       active
-                        ? 'bg-amber-500/15 border border-amber-500/60'
-                        : 'bg-[#1a1d24] hover:bg-[#222630] border border-[#2a2e39]'
+                        ? 'bg-teal-600/10 border border-teal-600/60'
+                        : 'bg-[var(--surface-elevated)] hover:opacity-90 border border-[var(--border-hairline)]'
                     }`}
                   >
-                    <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-black">
+                    <div className="h-14 w-11 shrink-0 overflow-hidden rounded-lg bg-slate-900">
                       <MediaThumb item={p.media[0]} className="h-full w-full" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-white truncate">
+                      <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
                         {p.title}
                       </div>
-                      <div className="mt-0.5 text-xs text-zinc-400 font-mono tabular-nums">
+                      <div className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
                         {t.statusLabels[p.status]} · {p.media.length} media
                       </div>
                     </div>
@@ -427,15 +422,15 @@ export function OverlayShelf({
           </div>
         ) : (
           <>
-            <div className="px-4 sm:px-6 pt-3.5 pb-2 shrink-0">
-              <div className="grid grid-cols-2 rounded-xl border border-[#2a2e39] bg-[#0f1115] p-1">
+            <div className="px-4 sm:px-6 pt-3 pb-2 shrink-0">
+              <div className="grid grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-1">
                 <button
                   type="button"
                   onClick={() => onChangePurpose('save')}
-                  className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+                  className={`py-2 px-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                     purpose === 'save'
-                      ? 'bg-amber-500 text-black'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {t.modeSave} · အမြန်မှတ်
@@ -443,10 +438,10 @@ export function OverlayShelf({
                 <button
                   type="button"
                   onClick={() => onChangePurpose('post')}
-                  className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+                  className={`py-2 px-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
                     purpose === 'post'
-                      ? 'bg-amber-500 text-black'
-                      : 'text-zinc-400 hover:text-white'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {t.modePost} · ပြန်ယူသုံး
@@ -456,17 +451,17 @@ export function OverlayShelf({
 
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-3 flex flex-col gap-4">
               {isDroppingFiles && (
-                <div className="rounded-xl border border-dashed border-amber-400 bg-amber-500/15 px-4 py-6 text-center text-sm font-medium text-amber-300">
+                <div className="rounded-xl border border-dashed border-teal-600 bg-teal-600/10 px-4 py-6 text-center text-sm font-medium text-teal-700 dark:text-teal-300">
                   {t.dropMediaOverlay}
                 </div>
               )}
 
               {!activePost ? (
-                <div className="py-12 text-center text-sm text-zinc-400">
+                <div className="py-12 text-center text-sm text-[var(--text-muted)]">
                   {t.emptyPostsDesc}
                 </div>
               ) : purpose === 'save' ? (
-                <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-[1fr_260px] gap-4">
                   <div className="flex flex-col gap-3">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {CAPTURE_SLOTS.map((slot) => (
@@ -476,8 +471,8 @@ export function OverlayShelf({
                           onClick={() => setSelectedSlot(slot)}
                           className={`rounded-lg border px-2.5 py-2 text-xs font-medium truncate transition-colors cursor-pointer ${
                             selectedSlot === slot
-                              ? 'border-amber-500 bg-amber-500/15 text-amber-300'
-                              : 'border-[#272b35] bg-[#1a1d24] text-zinc-300 hover:border-zinc-500'
+                              ? 'border-teal-600 bg-teal-600/12 text-teal-700 dark:text-teal-300'
+                              : 'border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:border-teal-600/50'
                           }`}
                         >
                           {t.slotLabels[slot]}
@@ -488,16 +483,16 @@ export function OverlayShelf({
                     <textarea
                       value={captureInput}
                       onChange={(e) => setCaptureInput(e.target.value)}
-                      rows={7}
+                      rows={6}
                       placeholder={`${t.slotLabels[selectedSlot]}...`}
-                      className="w-full flex-1 rounded-xl border border-[#2c313d] bg-[#0e1014] p-3.5 text-sm leading-relaxed text-white placeholder:text-zinc-500 focus:outline-none focus:border-amber-500"
+                      className="w-full flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--canvas)] p-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-teal-600"
                     />
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={handlePaste}
-                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#2f3442] bg-[#1c1f27] px-3 text-xs sm:text-sm font-medium text-zinc-200 hover:bg-[#252933] cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--text-primary)] hover:opacity-85 cursor-pointer"
                       >
                         <ClipboardPaste className="h-4 w-4" />
                         <span>{t.pasteFromClipboard}</span>
@@ -506,7 +501,7 @@ export function OverlayShelf({
                         type="button"
                         onClick={handleSaveText}
                         disabled={!captureInput.trim()}
-                        className="inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 px-3 text-xs sm:text-sm font-semibold text-black hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-teal-600 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-40 cursor-pointer"
                       >
                         {t.saveToPost}
                       </button>
@@ -516,13 +511,13 @@ export function OverlayShelf({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="flex min-h-[180px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#343947] bg-[#181b22] px-4 py-6 text-center hover:border-amber-500/80 transition-colors cursor-pointer"
+                    className="flex min-h-[170px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-4 py-6 text-center hover:border-teal-600 transition-colors cursor-pointer"
                   >
-                    <Upload className="h-6 w-6 text-amber-400" />
-                    <span className="text-sm font-medium text-zinc-100">
+                    <Upload className="h-6 w-6 text-teal-600 dark:text-teal-400" />
+                    <span className="text-sm font-medium text-[var(--text-primary)]">
                       {t.addMedia}
                     </span>
-                    <span className="text-xs text-zinc-400 leading-relaxed">
+                    <span className="text-xs text-[var(--text-secondary)]">
                       {t.dropMediaOverlay}
                     </span>
                   </button>
@@ -530,9 +525,9 @@ export function OverlayShelf({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-[1.15fr_1fr] gap-5">
                   <div className="flex flex-col gap-2.5">
-                    <div className="text-xs text-zinc-400">{t.dragHint}</div>
+                    <div className="text-xs text-[var(--text-muted)]">{t.dragHint}</div>
                     {postTextTiles.length === 0 ? (
-                      <div className="rounded-xl bg-[#1a1d24] px-4 py-6 text-xs text-zinc-400">
+                      <div className="rounded-xl bg-[var(--surface-elevated)] px-4 py-6 text-xs text-[var(--text-secondary)]">
                         No text saved yet. Switch to SAVE to capture text.
                       </div>
                     ) : (
@@ -545,17 +540,17 @@ export function OverlayShelf({
                             e.dataTransfer.effectAllowed = 'copy';
                           }}
                           onClick={() => onCopy(text, t.slotLabels[slot])}
-                          className="group flex items-start gap-2.5 rounded-xl border border-[#282c37] bg-[#1a1d24] p-3 hover:border-amber-500/70 transition-colors cursor-pointer"
+                          className="group flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-3 hover:border-teal-600/70 transition-colors cursor-pointer"
                         >
-                          <GripVertical className="mt-0.5 h-4 w-4 text-zinc-500 shrink-0 cursor-grab" />
+                          <GripVertical className="mt-1 h-4 w-4 text-[var(--text-muted)] shrink-0 cursor-grab" />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-amber-400">
+                              <span className="text-xs font-semibold text-teal-700 dark:text-teal-400">
                                 {t.slotLabels[slot]}
                               </span>
-                              <Copy className="h-3.5 w-3.5 text-zinc-500 group-hover:text-white shrink-0" />
+                              <Copy className="h-3.5 w-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0" />
                             </div>
-                            <p className="mt-1 text-xs text-zinc-200 line-clamp-3 leading-relaxed whitespace-pre-line">
+                            <p className="mt-1 text-xs text-[var(--text-primary)] line-clamp-3 whitespace-pre-line">
                               {text}
                             </p>
                           </div>
@@ -566,20 +561,20 @@ export function OverlayShelf({
 
                   <div className="flex flex-col gap-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-zinc-200">
+                      <span className="text-xs font-semibold text-[var(--text-primary)]">
                         Media ({activePost.media.length})
                       </span>
                       <button
                         type="button"
                         onClick={() => fileRef.current?.click()}
-                        className="text-xs font-medium text-amber-400 hover:text-amber-300 cursor-pointer"
+                        className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
                       >
                         + {t.addMedia}
                       </button>
                     </div>
 
                     {activePost.media.length === 0 ? (
-                      <div className="rounded-xl bg-[#1a1d24] px-4 py-6 text-xs text-zinc-400">
+                      <div className="rounded-xl bg-[var(--surface-elevated)] px-4 py-6 text-xs text-[var(--text-secondary)]">
                         {t.noPreviewMedia}
                       </div>
                     ) : (
@@ -594,16 +589,16 @@ export function OverlayShelf({
                                 e.dataTransfer.setData('text/uri-list', m.staticUrl);
                               }
                             }}
-                            className="flex flex-col overflow-hidden rounded-xl border border-[#282c37] bg-[#1a1d24]"
+                            className="flex flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-elevated)]"
                           >
-                            <div className="relative aspect-[4/5] w-full bg-black">
+                            <div className="relative aspect-[4/5] w-full bg-slate-900">
                               <MediaThumb item={m} className="h-full w-full" />
-                              <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-white">
+                              <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-white">
                                 {String(idx + 1).padStart(2, '0')}
                               </span>
                             </div>
                             <div className="p-2 flex flex-col gap-1.5">
-                              <div className="text-[11px] font-medium text-zinc-200 truncate">
+                              <div className="text-[11px] font-medium text-[var(--text-primary)] truncate">
                                 {m.label}
                               </div>
                               <div className="flex items-center gap-1">
@@ -612,7 +607,7 @@ export function OverlayShelf({
                                   onClick={() =>
                                     onShareMedia(m, activePost.activePreviewPlatform)
                                   }
-                                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-md bg-amber-500 py-1.5 text-[10px] font-semibold text-black hover:bg-amber-400 cursor-pointer"
+                                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-md bg-teal-600 py-1.5 text-[10px] font-semibold text-white hover:bg-teal-700 cursor-pointer"
                                 >
                                   <Share2 className="h-3 w-3" />
                                   <span>{t.shareMedia}</span>
@@ -622,7 +617,7 @@ export function OverlayShelf({
                                     type="button"
                                     onClick={() => onCopyImage(m)}
                                     title={t.copyImage}
-                                    className="rounded-md border border-[#343947] p-1.5 text-zinc-200 hover:bg-white/10 cursor-pointer"
+                                    className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                                   >
                                     <ImageIcon className="h-3 w-3" />
                                   </button>
@@ -631,7 +626,7 @@ export function OverlayShelf({
                                   type="button"
                                   onClick={() => onPinOrDownload(m)}
                                   title={t.downloadLabel}
-                                  className="rounded-md border border-[#343947] p-1.5 text-zinc-200 hover:bg-white/10 cursor-pointer"
+                                  className="rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                                 >
                                   <Download className="h-3 w-3" />
                                 </button>
@@ -648,12 +643,12 @@ export function OverlayShelf({
           </>
         )}
 
-        {/* Unified Bottom Footer: Expand to Fullscreen Studio */}
-        <div className="flex items-center gap-2 border-t border-[#252933] bg-[#111318] px-4 sm:px-6 py-3 shrink-0">
+        {/* Footer */}
+        <div className="flex items-center gap-2 border-t border-[var(--border-hairline)] bg-[var(--canvas)] px-4 sm:px-6 py-3 shrink-0">
           <button
             type="button"
             onClick={onExpandFullscreen}
-            className="flex flex-1 h-10 items-center justify-center gap-2 rounded-xl bg-amber-500 text-xs sm:text-sm font-semibold text-black hover:bg-amber-400 cursor-pointer"
+            className="flex flex-1 min-h-[42px] items-center justify-center gap-2 rounded-xl bg-teal-600 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-teal-700 cursor-pointer"
           >
             <Maximize2 className="h-4 w-4" />
             <span>Expand Fullscreen Studio</span>
@@ -662,7 +657,7 @@ export function OverlayShelf({
             type="button"
             onClick={() => onChangeMode('hidden')}
             aria-label="Close Bubble"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#323643] bg-[#1c1f27] text-zinc-300 hover:bg-white/10 cursor-pointer"
+            className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

@@ -97,7 +97,9 @@ export function SettingsView({
             </h2>
             <span
               className={`text-xs font-medium ${
-                overlayGranted ? 'text-emerald-400' : 'text-amber-400'
+                overlayGranted
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-teal-700 dark:text-teal-400'
               }`}
             >
               {inApk
@@ -123,7 +125,7 @@ export function SettingsView({
                   onNotify('Floating bubble enabled (preview)');
                 }
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-amber-500 px-4 text-xs font-semibold text-black hover:bg-amber-400 transition-colors cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-teal-600 px-4 text-xs font-semibold text-white hover:bg-teal-700 transition-colors cursor-pointer"
             >
               <ShieldCheck className="h-4 w-4" />
               <span>Display over other apps Settings</span>
@@ -138,7 +140,7 @@ export function SettingsView({
                   onNotify('Available inside the installed Android app');
                 }
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>App Permission Settings</span>
@@ -158,9 +160,9 @@ export function SettingsView({
                   onOpenWebBubble();
                 }
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:border-amber-500 cursor-pointer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:border-teal-600 cursor-pointer"
             >
-              <Layers className="h-3.5 w-3.5 text-amber-500" />
+              <Layers className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
               <span>Open Floating Bubble</span>
             </button>
 
@@ -288,7 +290,7 @@ export function SettingsView({
                     profile: { ...settings.profile, name: e.target.value },
                   })
                 }
-                className="h-10 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+                className="min-h-[42px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
               />
             </label>
             <label className="flex flex-col gap-1.5">
@@ -302,7 +304,7 @@ export function SettingsView({
                     profile: { ...settings.profile, handle: e.target.value },
                   })
                 }
-                className="h-10 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+                className="min-h-[42px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
               />
             </label>
           </div>
@@ -323,7 +325,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onExportBackup}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{t.exportBackup}</span>
@@ -331,7 +333,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => importRef.current?.click()}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>{t.importBackup}</span>
@@ -339,7 +341,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onRestoreDemo}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t.resetDemo}</span>

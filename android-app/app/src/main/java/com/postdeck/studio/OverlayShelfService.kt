@@ -33,19 +33,25 @@ import kotlin.math.hypot
 
 /**
  * Single unified PostDeck Bubble (Facebook Messenger Chat Head style).
- * - Works on top of any app AND even when the fullscreen Studio is closed.
- * - Tap Bubble -> spacious centered Dialog to Create Post, Switch Posts, Save, or Reuse text.
- * - Tap "Expand" -> opens the full-screen PostDeck Studio (Simulation Post + Media + Settings).
- * - Drag Bubble freely to snap left/right edges, or drop into bottom-center X circle to close.
+ * Calm light-friendly surface with soothing teal (#0D9488) accent.
  */
 class OverlayShelfService : Service() {
 
     companion object {
         const val EXTRA_OPEN_DIALOG = "extra_open_dialog"
+        private const val ACCENT_HEX = "#0D9488"
+        private const val ACCENT_LIGHT_HEX = "#CCFBF1"
+        private const val ACCENT_SOFT_BG = "#E6F6F4"
+        private const val ACCENT_DARK_TEXT = "#0F766E"
+        private const val CARD_BG = "#FFFFFF"
+        private const val SUBTLE_BG = "#F3F5F7"
+        private const val BORDER_HEX = "#DCE1E8"
+        private const val TEXT_PRIMARY = "#181C23"
+        private const val TEXT_SECONDARY = "#5B6372"
     }
 
     private lateinit var windowManager: WindowManager
-    private var rootView: View? = null
+    private var activeRootView: View? = null
     private var closeTargetView: View? = null
     private var closeTargetCircle: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -76,11 +82,16 @@ class OverlayShelfService : Service() {
     }
 
     override fun onDestroy() {
+        clearOverlayViews()
+        super.onDestroy()
+    }
+
+    private fun clearOverlayViews() {
         removeViewSafe(closeTargetView)
         closeTargetView = null
-        removeViewSafe(rootView)
-        rootView = null
-        super.onDestroy()
+        closeTargetCircle = null
+        removeViewSafe(activeRootView)
+        activeRootView = null
     }
 
     private fun removeViewSafe(view: View?) {
@@ -129,10 +140,7 @@ class OverlayShelfService : Service() {
     }
 
     private fun renderView() {
-        removeViewSafe(closeTargetView)
-        closeTargetView = null
-        removeViewSafe(rootView)
-        rootView = null
+        clearOverlayViews()
 
         if (expanded) {
             val view = buildCenteredDialogView()
@@ -146,7 +154,7 @@ class OverlayShelfService : Service() {
                 gravity = Gravity.CENTER
                 softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
-            rootView = view
+            activeRootView = view
             windowManager.addView(view, params)
         } else {
             val (sw, sh) = screenSize()
@@ -170,7 +178,7 @@ class OverlayShelfService : Service() {
                 y = lastBubbleY.coerceIn(dp(48), (sh - sizePx - dp(56)).coerceAtLeast(dp(48)))
             }
             bubbleParams = params
-            rootView = view
+            activeRootView = view
             windowManager.addView(view, params)
         }
     }
@@ -185,8 +193,8 @@ class OverlayShelfService : Service() {
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#CC1F242D"))
-                setStroke(dp(2), Color.parseColor("#9CA3AF"))
+                setColor(Color.parseColor("#CC1F2937"))
+                setStroke(dp(2), Color.parseColor("#CBD5E1"))
             }
             layoutParams = FrameLayout.LayoutParams(circleSize, circleSize, Gravity.CENTER)
         }
@@ -219,8 +227,8 @@ class OverlayShelfService : Service() {
                 setColor(Color.parseColor("#E6DC2626"))
                 setStroke(dp(2), Color.parseColor("#FCA5A5"))
             } else {
-                setColor(Color.parseColor("#CC1F242D"))
-                setStroke(dp(2), Color.parseColor("#9CA3AF"))
+                setColor(Color.parseColor("#CC1F2937"))
+                setStroke(dp(2), Color.parseColor("#CBD5E1"))
             }
         }
         circle.background = bg
@@ -239,8 +247,8 @@ class OverlayShelfService : Service() {
         val bubble = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#F59E0B"))
-                setStroke(dp(2), Color.parseColor("#FDE68A"))
+                setColor(Color.parseColor(ACCENT_HEX))
+                setStroke(dp(2), Color.parseColor(ACCENT_LIGHT_HEX))
             }
             elevation = dp(10).toFloat()
         }
@@ -250,7 +258,7 @@ class OverlayShelfService : Service() {
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#0E0F12"))
+            setTextColor(Color.WHITE)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -350,7 +358,7 @@ class OverlayShelfService : Service() {
         val activePost = PostStore.getActivePost()
 
         val backdrop = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#B8000000"))
+            setBackgroundColor(Color.parseColor("#800F172A"))
             setOnClickListener {
                 expanded = false
                 switcherOpen = false
@@ -362,15 +370,15 @@ class OverlayShelfService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(14))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FA14161C"))
-                setStroke(dp(1), Color.parseColor("#2F3440"))
-                cornerRadius = dp(22).toFloat()
+                setColor(Color.parseColor(CARD_BG))
+                setStroke(dp(1), Color.parseColor(BORDER_HEX))
+                cornerRadius = dp(20).toFloat()
             }
             layoutParams = FrameLayout.LayoutParams(dialogWidth, dialogHeight, Gravity.CENTER)
             setOnClickListener { }
         }
 
-        // Top Header: Active Post + Switch + Minimize to Bubble
+        // Top Header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -385,15 +393,18 @@ class OverlayShelfService : Service() {
             }
         }
         postSwitchArea.addView(TextView(this).apply {
-            text = if (switcherOpen) "TAP TO GO BACK" else "ACTIVE POST · TAP TO SWITCH (${PostStore.posts.size})"
-            textSize = 10f
-            setTextColor(Color.parseColor("#F59E0B"))
+            text = if (switcherOpen) "Tap back when done" else "Active Post · Switch (${PostStore.posts.size})"
+            textSize = 11f
+            setTextColor(Color.parseColor(ACCENT_DARK_TEXT))
+            setPadding(0, dp(2), 0, dp(2))
         })
         postSwitchArea.addView(TextView(this).apply {
             text = activePost?.title ?: "No Post Yet"
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor(TEXT_PRIMARY))
+            setLineSpacing(0f, 1.35f)
+            setPadding(0, dp(2), 0, dp(4))
             maxLines = 1
         })
         header.addView(postSwitchArea)
@@ -423,7 +434,6 @@ class OverlayShelfService : Service() {
         }
 
         if (switcherOpen) {
-            // Create New Post + Switch Existing Posts right inside the Bubble!
             val newRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -431,13 +441,13 @@ class OverlayShelfService : Service() {
             }
             val titleInput = EditText(this).apply {
                 hint = "New post title..."
-                setHintTextColor(Color.parseColor("#737988"))
-                setTextColor(Color.WHITE)
+                setHintTextColor(Color.parseColor("#8A93A2"))
+                setTextColor(Color.parseColor(TEXT_PRIMARY))
                 textSize = 13f
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#0E1014"))
-                    setStroke(dp(1), Color.parseColor("#323746"))
+                    setColor(Color.parseColor(SUBTLE_BG))
+                    setStroke(dp(1), Color.parseColor(BORDER_HEX))
                     cornerRadius = dp(10).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -446,10 +456,10 @@ class OverlayShelfService : Service() {
                 text = "+ Create"
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#0E0F12"))
-                setPadding(dp(14), dp(11), dp(14), dp(11))
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#F59E0B"))
+                    setColor(Color.parseColor(ACCENT_HEX))
                     cornerRadius = dp(10).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -473,7 +483,7 @@ class OverlayShelfService : Service() {
                 body.addView(TextView(this).apply {
                     text = "No posts yet. Enter a title above and tap + Create."
                     textSize = 13f
-                    setTextColor(Color.parseColor("#9CA3AF"))
+                    setTextColor(Color.parseColor(TEXT_SECONDARY))
                     gravity = Gravity.CENTER
                     setPadding(dp(12), dp(24), dp(12), dp(24))
                 })
@@ -484,8 +494,8 @@ class OverlayShelfService : Service() {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(14), dp(12), dp(14), dp(12))
                         background = GradientDrawable().apply {
-                            setColor(if (isSelected) Color.parseColor("#26F59E0B") else Color.parseColor("#1B1E26"))
-                            setStroke(dp(1), if (isSelected) Color.parseColor("#F59E0B") else Color.parseColor("#2A2F3B"))
+                            setColor(Color.parseColor(if (isSelected) ACCENT_SOFT_BG else SUBTLE_BG))
+                            setStroke(dp(1), Color.parseColor(if (isSelected) ACCENT_HEX else BORDER_HEX))
                             cornerRadius = dp(12).toFloat()
                         }
                         layoutParams = LinearLayout.LayoutParams(
@@ -502,19 +512,20 @@ class OverlayShelfService : Service() {
                         text = p.title
                         textSize = 14f
                         typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(if (isSelected) Color.parseColor("#FBBF24") else Color.WHITE)
+                        setLineSpacing(0f, 1.35f)
+                        setPadding(0, dp(2), 0, dp(2))
+                        setTextColor(Color.parseColor(if (isSelected) ACCENT_DARK_TEXT else TEXT_PRIMARY))
                     })
                     row.addView(TextView(this).apply {
                         text = "${p.status.replaceFirstChar { it.uppercase() }} · ${p.mediaCount} media"
                         textSize = 11f
-                        setTextColor(Color.parseColor("#9CA3AF"))
+                        setTextColor(Color.parseColor(TEXT_SECONDARY))
                         setPadding(0, dp(2), 0, 0)
                     })
                     body.addView(row)
                 }
             }
         } else {
-            // SAVE / POST Switch inside the Bubble
             val modeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(0, 0, 0, dp(10))
@@ -527,7 +538,7 @@ class OverlayShelfService : Service() {
                 saveMode = false
                 renderView()
             })
-            card.addView(modeRow, 1) // Right under header
+            card.addView(modeRow, 1)
 
             val slots = listOf(
                 "title" to "Title",
@@ -542,9 +553,10 @@ class OverlayShelfService : Service() {
 
             if (saveMode) {
                 body.addView(TextView(this).apply {
-                    text = "Tap any slot to paste copied text directly into \"${activePost?.title ?: "New Post"}\"."
+                    text = "Tap any slot to paste copied text into \"${activePost?.title ?: "New Post"}\"."
                     textSize = 12f
-                    setTextColor(Color.parseColor("#9CA3AF"))
+                    setLineSpacing(0f, 1.3f)
+                    setTextColor(Color.parseColor(TEXT_SECONDARY))
                     setPadding(dp(2), 0, dp(2), dp(8))
                 })
                 for ((slotKey, slotLabel) in slots) {
@@ -565,7 +577,8 @@ class OverlayShelfService : Service() {
                 body.addView(TextView(this).apply {
                     text = "Tap to copy · Long-press to drag directly into another app."
                     textSize = 12f
-                    setTextColor(Color.parseColor("#9CA3AF"))
+                    setLineSpacing(0f, 1.3f)
+                    setTextColor(Color.parseColor(TEXT_SECONDARY))
                     setPadding(dp(2), 0, dp(2), dp(8))
                 })
                 var count = 0
@@ -590,7 +603,7 @@ class OverlayShelfService : Service() {
                     body.addView(TextView(this).apply {
                         text = "Nothing saved in this post yet. Switch to SAVE to capture text."
                         textSize = 13f
-                        setTextColor(Color.parseColor("#9CA3AF"))
+                        setTextColor(Color.parseColor(TEXT_SECONDARY))
                         setPadding(dp(8), dp(24), dp(8), dp(24))
                         gravity = Gravity.CENTER
                     })
@@ -601,7 +614,7 @@ class OverlayShelfService : Service() {
         scroll.addView(body)
         card.addView(scroll)
 
-        // Bottom Footer: Expand to Fullscreen App vs Close Bubble
+        // Bottom Footer
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -612,10 +625,10 @@ class OverlayShelfService : Service() {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#0E0F12"))
+            setTextColor(Color.WHITE)
             setPadding(dp(16), dp(12), dp(16), dp(12))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F59E0B"))
+                setColor(Color.parseColor(ACCENT_HEX))
                 cornerRadius = dp(12).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -627,11 +640,7 @@ class OverlayShelfService : Service() {
                 startActivity(intent)
                 expanded = false
                 switcherOpen = false
-                removeViewSafe(closeTargetView)
-                closeTargetView = null
-                removeViewSafe(rootView)
-                rootView = null
-                // Hide bubble while fullscreen studio is open
+                clearOverlayViews()
                 stopSelf()
             }
         }
@@ -641,10 +650,11 @@ class OverlayShelfService : Service() {
             text = "✕"
             textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#D1D5DB"))
+            setTextColor(Color.parseColor(TEXT_SECONDARY))
             setPadding(dp(16), dp(11), dp(16), dp(11))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#20242E"))
+                setColor(Color.parseColor(SUBTLE_BG))
+                setStroke(dp(1), Color.parseColor(BORDER_HEX))
                 cornerRadius = dp(12).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(
@@ -665,10 +675,11 @@ class OverlayShelfService : Service() {
             text = label
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#D1D5DB"))
+            setTextColor(Color.parseColor(TEXT_PRIMARY))
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#20242E"))
+                setColor(Color.parseColor(SUBTLE_BG))
+                setStroke(dp(1), Color.parseColor(BORDER_HEX))
                 cornerRadius = dp(10).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(
@@ -685,10 +696,11 @@ class OverlayShelfService : Service() {
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.35f)
             setPadding(dp(10), dp(11), dp(10), dp(11))
-            setTextColor(if (active) Color.parseColor("#0E0F12") else Color.parseColor("#A1A6B3"))
+            setTextColor(if (active) Color.WHITE else Color.parseColor(TEXT_SECONDARY))
             background = GradientDrawable().apply {
-                setColor(if (active) Color.parseColor("#F59E0B") else Color.parseColor("#1D2028"))
+                setColor(Color.parseColor(if (active) ACCENT_HEX else SUBTLE_BG))
                 cornerRadius = dp(12).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -703,8 +715,8 @@ class OverlayShelfService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1B1E26"))
-                setStroke(dp(1), Color.parseColor("#2A2F3B"))
+                setColor(Color.parseColor(SUBTLE_BG))
+                setStroke(dp(1), Color.parseColor(BORDER_HEX))
                 cornerRadius = dp(12).toFloat()
             }
             layoutParams = LinearLayout.LayoutParams(
@@ -717,15 +729,17 @@ class OverlayShelfService : Service() {
             text = titleText
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F59E0B"))
+            setTextColor(Color.parseColor(ACCENT_DARK_TEXT))
+            setPadding(0, dp(1), 0, dp(2))
         })
         if (previewText.isNotBlank()) {
             box.addView(TextView(this).apply {
                 text = previewText.trim()
                 textSize = 12f
                 maxLines = 2
-                setTextColor(Color.parseColor("#E5E7EB"))
-                setPadding(0, dp(4), 0, 0)
+                setLineSpacing(0f, 1.38f)
+                setTextColor(Color.parseColor(TEXT_PRIMARY))
+                setPadding(0, dp(4), 0, dp(2))
             })
         }
         return box

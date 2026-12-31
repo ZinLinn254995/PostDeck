@@ -195,7 +195,7 @@ export function PostInspector({
                   </span>
                 )}
                 {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-amber-500" />
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-teal-600" />
                 )}
               </button>
             );
@@ -205,7 +205,7 @@ export function PostInspector({
 
       {/* Drag drop visual hint */}
       {isDragging && (
-        <div className="rounded-xl border border-dashed border-amber-500 bg-amber-500/10 px-4 py-6 text-center text-sm font-medium text-amber-400">
+        <div className="rounded-xl border border-dashed border-teal-600 bg-teal-600/10 px-4 py-6 text-center text-sm font-medium text-teal-700 dark:text-teal-400">
           {t.uploadMediaHint}
         </div>
       )}
@@ -224,7 +224,7 @@ export function PostInspector({
                 onChange={(e) =>
                   onUpdatePost({ status: e.target.value as PostStatus })
                 }
-                className="h-10 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+                className="min-h-[42px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
               >
                 {STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
@@ -245,7 +245,7 @@ export function PostInspector({
                     aspectRatio: e.target.value as '9:16' | '4:5' | '1:1',
                   })
                 }
-                className="h-10 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+                className="min-h-[42px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
               >
                 <option value="9:16">9:16 · Reels / TikTok / Shorts</option>
                 <option value="4:5">4:5 · Facebook Feed Portrait</option>
@@ -330,7 +330,7 @@ export function PostInspector({
                       <span
                         className={`flex h-5 w-5 items-center justify-center rounded border transition-colors ${
                           pState.posted
-                            ? 'border-emerald-500 bg-emerald-500 text-black'
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
                             : 'border-[var(--border-hairline)] bg-[var(--surface)]'
                         }`}
                       >
@@ -407,7 +407,7 @@ export function PostInspector({
                     onClick={() => setNewPromptKind('image')}
                     className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
                       newPromptKind === 'image'
-                        ? 'bg-amber-500 text-black'
+                        ? 'bg-teal-600 text-white'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
@@ -418,7 +418,7 @@ export function PostInspector({
                     onClick={() => setNewPromptKind('video')}
                     className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
                       newPromptKind === 'video'
-                        ? 'bg-amber-500 text-black'
+                        ? 'bg-teal-600 text-white'
                         : 'text-[var(--text-secondary)]'
                     }`}
                   >
@@ -429,13 +429,13 @@ export function PostInspector({
                   value={newPromptScene}
                   onChange={(e) => setNewPromptScene(e.target.value)}
                   placeholder="Scene label"
-                  className="h-8 flex-1 min-w-[110px] rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+                  className="h-8 flex-1 min-w-[110px] rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
                 />
                 <input
                   value={newPromptTool}
                   onChange={(e) => setNewPromptTool(e.target.value)}
                   placeholder="Tool (Veo / Midjourney)"
-                  className="h-8 w-36 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+                  className="h-8 w-36 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
                 />
               </div>
               <textarea
@@ -443,13 +443,13 @@ export function PostInspector({
                 onChange={(e) => setNewPromptText(e.target.value)}
                 rows={3}
                 placeholder="Paste AI image or video prompt..."
-                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] p-2.5 text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:border-amber-500"
+                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] p-2.5 text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:border-teal-600"
               />
               <button
                 type="button"
                 onClick={handleAddPrompt}
                 disabled={!newPromptText.trim()}
-                className="self-end inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-amber-400 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+                className="self-end inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>{t.addPrompt}</span>
@@ -474,7 +474,7 @@ export function PostInspector({
                       <button
                         type="button"
                         onClick={() => onCopy(pr.text, `${pr.sceneLabel} prompt`)}
-                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-amber-400 hover:bg-[var(--surface-elevated)] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-teal-600 dark:hover:text-teal-400 hover:bg-[var(--surface-elevated)] cursor-pointer"
                       >
                         <Copy className="h-3 w-3" />
                         <span>{t.copyText}</span>
@@ -505,9 +505,9 @@ export function PostInspector({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-6 text-center hover:border-amber-500/70 hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer"
+            className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-6 text-center hover:border-teal-600/70 hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer"
           >
-            <Upload className="h-5 w-5 text-amber-500" />
+            <Upload className="h-5 w-5 text-teal-600 dark:text-teal-400" />
             <span className="text-sm font-medium text-[var(--text-primary)]">
               {t.addMedia}
             </span>
@@ -532,7 +532,7 @@ export function PostInspector({
                       <input
                         value={m.label}
                         onChange={(e) => onRenameMedia(m.id, e.target.value)}
-                        className="flex-1 min-w-0 bg-transparent text-sm font-medium text-[var(--text-primary)] border-b border-transparent focus:border-amber-500 focus:outline-none truncate"
+                        className="flex-1 min-w-0 bg-transparent text-sm font-medium text-[var(--text-primary)] border-b border-transparent focus:border-teal-600 focus:outline-none truncate"
                       />
                       <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)] shrink-0">
                         {String(idx + 1).padStart(2, '0')}
@@ -574,7 +574,7 @@ export function PostInspector({
                           type="button"
                           onClick={() => onSetCover(m.id)}
                           title={t.setCover}
-                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-amber-400 hover:bg-[var(--surface-elevated)] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-teal-600 dark:hover:text-teal-400 hover:bg-[var(--surface-elevated)] cursor-pointer"
                         >
                           <Star className="h-3 w-3" />
                           <span>{t.setCover}</span>
@@ -638,7 +638,7 @@ export function PostInspector({
                   <span
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
                       item.done
-                        ? 'border-amber-500 bg-amber-500 text-black'
+                        ? 'border-teal-600 bg-teal-600 text-white'
                         : 'border-[var(--border-hairline)] bg-[var(--surface)]'
                     }`}
                   >
@@ -681,12 +681,12 @@ export function PostInspector({
               value={newCheckLabel}
               onChange={(e) => setNewCheckLabel(e.target.value)}
               placeholder={t.addCheckItem}
-              className="h-10 flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-amber-500"
+              className="min-h-[42px] flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:border-teal-600"
             />
             <button
               type="submit"
               disabled={!newCheckLabel.trim()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:border-amber-500 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-3.5 text-xs font-medium text-[var(--text-primary)] hover:border-teal-600 disabled:opacity-40 whitespace-nowrap cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add</span>
@@ -729,7 +729,7 @@ function FieldBlock({
           type="button"
           onClick={onCopy}
           disabled={!value.trim()}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-amber-400 disabled:opacity-35 transition-colors whitespace-nowrap cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-teal-600 dark:hover:text-teal-400 disabled:opacity-35 transition-colors whitespace-nowrap cursor-pointer"
         >
           <Copy className="h-3 w-3" />
           <span>{copyLabel}</span>
@@ -741,14 +741,14 @@ function FieldBlock({
           rows={rows}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-amber-500"
+          className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-teal-600"
         />
       ) : (
         <input
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-amber-500"
+          className="min-h-[42px] w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-teal-600"
         />
       )}
     </div>

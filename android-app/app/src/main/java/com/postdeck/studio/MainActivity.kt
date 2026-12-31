@@ -57,10 +57,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         PostStore.ensureLoaded(this)
-        window.decorView.setBackgroundColor(Color.parseColor("#0E0F12"))
+        window.decorView.setBackgroundColor(Color.parseColor("#F5F6F8"))
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0E0F12"))
+            setBackgroundColor(Color.parseColor("#F5F6F8"))
 
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true

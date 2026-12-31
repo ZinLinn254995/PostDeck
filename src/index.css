@@ -4,30 +4,30 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", "Noto Sans Myanmar", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-studio-accent: #f59e0b;
-  --color-studio-accent-hover: #fbbf24;
+  --color-studio-accent: #0d9488;
+  --color-studio-accent-hover: #0f766e;
 }
 
 :root {
   color-scheme: light;
-  --canvas: #f6f6f7;
+  --canvas: #f5f6f8;
   --surface: #ffffff;
-  --surface-elevated: #f0f1f3;
-  --border-hairline: #e4e5e9;
-  --text-primary: #14151a;
-  --text-secondary: #565a66;
-  --text-muted: #767b89;
+  --surface-elevated: #eef1f4;
+  --border-hairline: #dfe4ea;
+  --text-primary: #1a2029;
+  --text-secondary: #535d6c;
+  --text-muted: #707988;
 }
 
 .dark {
   color-scheme: dark;
-  --canvas: #0e0f12;
-  --surface: #15171c;
-  --surface-elevated: #1c1f26;
-  --border-hairline: #262a33;
-  --text-primary: #f2f3f5;
-  --text-secondary: #a1a6b3;
-  --text-muted: #737988;
+  --canvas: #0f1216;
+  --surface: #161a21;
+  --surface-elevated: #1e232c;
+  --border-hairline: #282e39;
+  --text-primary: #eef1f5;
+  --text-secondary: #a1a9b8;
+  --text-muted: #757e8f;
 }
 
 html,
@@ -41,9 +41,34 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Smooth Myanmar line rhythm */
+/* Generous vertical clearance so Myanmar stacked glyphs (ျ ြ ွ ှ ု ူ ိ ီ) never clip top or bottom */
 [lang="my"] {
-  line-height: 1.58;
+  line-height: 1.78;
+}
+
+[lang="my"] h1,
+[lang="my"] h2,
+[lang="my"] h3,
+[lang="my"] p,
+[lang="my"] label,
+[lang="my"] button,
+[lang="my"] input,
+[lang="my"] select,
+[lang="my"] textarea {
+  line-height: 1.72;
+}
+
+[lang="my"] .truncate {
+  padding-top: 0.16em;
+  padding-bottom: 0.2em;
+}
+
+[lang="my"] .line-clamp-1,
+[lang="my"] .line-clamp-2,
+[lang="my"] .line-clamp-3 {
+  line-height: 1.75;
+  padding-top: 0.1em;
+  padding-bottom: 0.16em;
 }
 
 /* Subtle studio scrollbars */
@@ -57,15 +82,14 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(128, 134, 148, 0.25);
+  background: rgba(100, 112, 130, 0.26);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 134, 148, 0.42);
+  background: rgba(100, 112, 130, 0.44);
 }
 
-/* Safe area helper for mobile bottom bar */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
